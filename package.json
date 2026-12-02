@@ -18,6 +18,7 @@
     "drive": "tsx scripts/drive.mts",
     "listbox": "tsx scripts/listbox.mts",
     "cross": "tsx scripts/cross.mts",
+    "detectbench": "tsx scripts/detectbench.mts",
     "studioshots": "tsx scripts/studioshots.mts",
     "preview": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",

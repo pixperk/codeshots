@@ -157,6 +157,12 @@ jobs:
         env:
           BASE: ${{ env.BASE_URL }}
 
+      # No browser needed: a rule set is arithmetic. It runs here because it
+      # guards the same promise as the rest — paste a snippet and the editor
+      # knows what it is.
+      - name: Detection — the right language, confidently enough to act on
+        run: npm run detectbench
+
       # Every suite writes its renders here. On a failure they are the fastest
       # way to see what went wrong, and they are worthless after a green run.
       - name: Keep what the failure produced

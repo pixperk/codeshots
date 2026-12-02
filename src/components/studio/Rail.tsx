@@ -240,8 +240,26 @@ function PresetsPanel({ snippet, update, updatePane }: RailProps) {
               title={preset.note}
               onClick={() => {
                 update(preset.apply);
-                const pane = preset.pane ?? { kind: "code" as const };
-                for (const p of snippet.panes) updatePane(p.id, pane);
+                /*
+                 * A preset restyles a pane. It does not decide what kind of
+                 * pane it is.
+                 *
+                 * Every preset used to assert the kind, so that leaving the
+                 * Terminal preset put the gutter back. That made sense while
+                 * the Terminal preset was the only way to get a terminal at
+                 * all, and stopped making sense the moment Panes grew a
+                 * Code/Terminal control. What it did instead was destroy
+                 * deliberate work: stack a terminal under your code, pick
+                 * Editor capture to style the pair, and the shell session
+                 * silently became a code file — line numbers, minimap, and a
+                 * breadcrumb path to a file that does not exist.
+                 *
+                 * So only a preset with an opinion applies one, and Terminal
+                 * is the only preset that has one.
+                 */
+                if (preset.pane) {
+                  for (const p of snippet.panes) updatePane(p.id, preset.pane);
+                }
                 setApplied(preset.id);
               }}
               className={`group cursor-pointer overflow-hidden rounded-lg border text-left transition-colors ${

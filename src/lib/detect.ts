@@ -50,24 +50,61 @@ const CANDIDATES: Candidate[] = [
   },
   {
     lang: "typescript",
-    strong: [s(/^\s*(export\s+)?(type|interface)\s+\w+/m), s(/\bas\s+(const|unknown|any)\b/), s(/^\s*enum\s+\w+/m)],
+    /*
+     * Raising JavaScript's floor raises the bar TypeScript has to clear, since
+     * every TypeScript file is also valid-looking JavaScript. These are the
+     * marks that only appear once types are involved: a declared generic, an
+     * annotated return, a typed parameter list.
+     */
+    strong: [
+      s(/^\s*(export\s+)?(type|interface)\s+\w+/m),
+      s(/\bas\s+(const|unknown|any)\b/),
+      s(/^\s*enum\s+\w+/m),
+      s(/\bfunction\s+\w*<[A-Z]\w*[,>]/, 10),
+      s(/\)\s*:\s*(Promise<|[A-Z]\w*(<|\[|\s*\||\s*\{)|string|number|boolean|void)/, 9),
+      s(/\(\s*\w+\s*:\s*(string|number|boolean|unknown|any|[A-Z]\w*)/, 8),
+    ],
     weak: [
       k(/:\s*(string|number|boolean|void|unknown|never|any)\b/, 5),
       k(/<[A-Z]\w*(,\s*[A-Z]\w*)*>/, 3),
       k(/\?\s*:/, 3),
       k(/^\s*(public|private|readonly)\s/m, 4),
+      k(/:\s*[A-Z]\w*(\[\])?\s*[=;,)]/, 4),
+      k(/\blet\s+\w+\s*:\s*\w/, 5),
     ],
   },
   {
     lang: "javascript",
-    strong: [s(/\brequire\(['"]/), s(/\bmodule\.exports\b/)],
+    /*
+     * Modern JavaScript had no strong signal at all: the only two were
+     * `require(` and `module.exports`, both CommonJS, which most code written
+     * in the last several years does not contain. So an ordinary ESM module
+     * scored on `const` and `=>` alone and came out at 0.05 — correct, and far
+     * too weak for the editor to act on. Pasting JavaScript into a Go pane
+     * left it saying Go.
+     *
+     * These are the shapes a module actually opens with.
+     */
+    strong: [
+      s(/\brequire\(['"]/),
+      s(/\bmodule\.exports\b/),
+      s(/^\s*export\s+(default\s+)?(async\s+)?function\b/m, 9),
+      s(/^\s*export\s+(default\s+)?(const|let|class)\b/m, 8),
+      s(/^\s*import\s+[\w*{][^;\n]*\sfrom\s+['"]/m, 9),
+      s(/^\s*export\s*\{[^}]*\}\s*(from\s+['"])?/m, 7),
+    ],
     weak: [
       k(/^\s*(const|let|var)\s+\w+\s*=/m, 4),
       k(/=>/, 3),
       k(/\bfunction\s*\w*\s*\(/, 3),
       k(/\basync\s+function\b/, 3),
-      k(/console\.log\(/, 3),
+      k(/console\.log\(/, 4),
       k(/\bawait\s+/, 2),
+      k(/===|!==/, 4),
+      k(/\bconst\s*\[\w+,\s*set[A-Z]/, 5),
+      k(/\b(useState|useEffect|useMemo|useCallback)\s*\(/, 6),
+      k(/\.(then|catch|map|filter|reduce|forEach)\s*\(/, 3),
+      k(/\bnew Promise\s*\(/, 4),
     ],
     veto: [/^\s*(def|fn|func|package|public\s+class)\s/m],
   },
@@ -146,7 +183,17 @@ const CANDIDATES: Candidate[] = [
   { lang: "vue", strong: [s(/<template>/, 20), s(/<script\s+setup/, 25)], weak: [k(/\bv-(if|for|model|bind|on)\b/, 10), k(/@click=/, 6), k(/:\w+="/, 3)] },
   { lang: "svelte", strong: [s(/\$:\s*\w/, 20), s(/\$state\(/, 18), s(/\bon:click\b/, 20)], weak: [k(/\{#(if|each|await)\b/, 16), k(/\bexport\s+let\b/, 10)] },
   { lang: "markdown", strong: [s(/^#{1,6}\s+\S/m, 10), s(/^```/m, 10)], weak: [k(/^\s*[-*+]\s+\S/m, 3), k(/\[[^\]]+\]\([^)]+\)/, 6), k(/^>\s/m, 4), k(/\*\*[^*]+\*\*/, 4), k(/^\|.*\|\s*$/m, 5)] },
-  { lang: "shellscript", strong: [s(/^#!.*\b(ba|z|k)?sh\b/m, 25), s(/^\s*(export|source)\s+\w/m, 6)], weak: [k(/\$\{?\w+\}?/, 3), k(/\b(echo|cd|mkdir|rm|cp|mv|grep|sed|awk|curl|docker|git|npm|npx|kubectl)\b/, 4), k(/\|\s*(grep|awk|sed|xargs|jq|head|tail|wc)\b/, 8), k(/\bfi\b/, 6), k(/^\s*if\s+\[\[?/m, 10), k(/&&\s*\\?$/m, 4), k(/^\s*\$\s/m, 6)] },
+  {
+    lang: "shellscript",
+    strong: [
+      s(/^#!.*\b(ba|z|k)?sh\b/m, 25),
+      // `export` at the start of a line used to score here, which meant every
+      // `export function`, `export const` and `export default` in the world's
+      // most-pasted language was scoring for shell. A shell export assigns an
+      // environment variable, so that is what this matches now.
+      s(/^\s*export\s+[A-Za-z_][A-Za-z0-9_]*=/m, 8),
+      s(/^\s*source\s+\S/m, 6),
+    ], weak: [k(/\$\{?\w+\}?/, 3), k(/\b(echo|cd|mkdir|rm|cp|mv|grep|sed|awk|curl|docker|git|npm|npx|kubectl)\b/, 4), k(/\|\s*(grep|awk|sed|xargs|jq|head|tail|wc)\b/, 8), k(/\bfi\b/, 6), k(/^\s*if\s+\[\[?/m, 10), k(/&&\s*\\?$/m, 4), k(/^\s*\$\s/m, 6)] },
   { lang: "powershell", strong: [s(/\$\w+\s*=\s*(Get|Set|New|Remove)-\w+/, 20), s(/\b(Get|Set|New|Remove|Write)-\w+\b/, 12)], weak: [k(/\$PSScriptRoot/, 14), k(/-ErrorAction\b/, 12), k(/\|\s*Where-Object\b/, 14)] },
   { lang: "docker", strong: [s(/^\s*FROM\s+\S+/m, 20), s(/^\s*(RUN|CMD|ENTRYPOINT|COPY|ADD|WORKDIR|EXPOSE|ENV|ARG|VOLUME|LABEL)\s+/m, 10)] },
   { lang: "terraform", strong: [s(/^\s*resource\s+"[\w-]+"\s+"[\w-]+"\s*\{/m, 25), s(/^\s*(provider|variable|module|output|data|terraform)\s+("[\w-]+"\s*)*\{/m, 14)], weak: [k(/\bvar\.\w+/, 10), k(/\$\{\w+\./, 6)] },

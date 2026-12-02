@@ -15,6 +15,7 @@
  * need a browser.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { compose } from "../src/lib/render/compose";
 import { renderSvg } from "../src/lib/render/svg";
@@ -64,6 +65,9 @@ const snippet: Snippet = {
   // 1200×630 is what Facebook, X and LinkedIn all read, so the card is made at
   // that shape rather than cropped into it afterwards.
   shape: "1.91:1",
+  // The card draws its own, larger lockup below; two marks in one corner is
+  // one mark too many.
+  credit: false,
   panes: [newPane({ lang: "typescript", title: "retry.ts", ghostTabs: ["client.ts"], code: CODE })],
 };
 
@@ -71,8 +75,30 @@ const out = await renderSvg(await compose(snippet), { embedFonts: true, uid: "og
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
+/*
+ * The card carries the mark and the domain.
+ *
+ * It was the export alone, which is a fine picture and tells a reader
+ * scrolling a feed nothing about where it came from — the one job a link
+ * preview has. The lockup sits in the corner at card scale rather than export
+ * scale, because this image is seen at about five hundred pixels wide.
+ */
+const LOCKUP = `
+<div style="position:absolute;left:44px;bottom:38px;display:flex;align-items:center;gap:14px">
+  <svg viewBox="0 0 20 20" width="34" height="34" fill="none" aria-hidden>
+    <g stroke="#EBEAE6" stroke-width="1.6" stroke-linecap="square">
+      <path d="M1 6V1h5"/><path d="M19 6V1h-5"/><path d="M1 14v5h5"/>
+    </g>
+    <rect x="6.5" y="6.5" width="7" height="7" fill="#CE3B1E"/>
+  </svg>
+  <span style="font:600 29px/1 ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:#EBEAE6;letter-spacing:-0.02em">codeshots.app</span>
+</div>`;
+
 await page.setContent(
-  `<style>html,body{margin:0;width:1200px;height:630px;overflow:hidden}svg{width:1200px;height:630px;display:block}</style>${out.svg}`,
+  `<style>html,body{margin:0;width:1200px;height:630px;overflow:hidden}
+   .wrap{position:relative;width:1200px;height:630px}
+   svg.shot{width:1200px;height:630px;display:block}</style>
+   <div class="wrap">${out.svg.replace("<svg", '<svg class="shot"')}${LOCKUP}</div>`,
   { waitUntil: "networkidle" },
 );
 await page.waitForTimeout(500);
@@ -100,5 +126,33 @@ for (const size of [32, 180]) {
   await page.screenshot({ path: size === 32 ? "public/brand/icon.png" : "public/brand/apple-icon.png", omitBackground: true });
   console.log(`${size === 32 ? "icon.png" : "apple-icon.png"} ${size}×${size}`);
 }
+
+/*
+ * `/favicon.ico` as well as the modern icons.
+ *
+ * Browsers request `/favicon.ico` whatever the page declares, and they cache
+ * whatever they get there very hard. Deleting the old one left that URL
+ * returning 404, so every browser that had ever seen the site kept showing the
+ * starter template's orange arrow — the declared SVG never got a look in.
+ * Serving real bytes at the URL they actually ask for is what replaces it.
+ *
+ * An ICO may wrap a PNG directly: a six-byte header, one sixteen-byte
+ * directory entry, then the image.
+ */
+const png = await readFile("public/brand/icon.png");
+const dir = Buffer.alloc(22);
+dir.writeUInt16LE(0, 0); // reserved
+dir.writeUInt16LE(1, 2); // type: icon
+dir.writeUInt16LE(1, 4); // one image
+dir.writeUInt8(32, 6); // width
+dir.writeUInt8(32, 7); // height
+dir.writeUInt8(0, 8); // colours in palette: none, it is truecolour
+dir.writeUInt8(0, 9); // reserved
+dir.writeUInt16LE(1, 10); // colour planes
+dir.writeUInt16LE(32, 12); // bits per pixel
+dir.writeUInt32LE(png.length, 14);
+dir.writeUInt32LE(22, 18); // the image starts straight after this entry
+writeFileSync("public/favicon.ico", Buffer.concat([dir, png]));
+console.log(`favicon.ico  32×32  ${dir.length + png.length} bytes`);
 
 await browser.close();
