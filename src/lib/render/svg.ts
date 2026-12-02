@@ -10,7 +10,7 @@ import {
   tiltTransform,
 } from "../frames";
 import { ACTIVITY_ICONS, CHEVRON, STATUS_ICONS, type FileMark, iconFor } from "../icons";
-import { indentStyleOf, languageLabel } from "../languages";
+import { indentStyleOf, languageLabel, promptFor } from "../languages";
 import type { ChromePalette } from "../themes";
 import { glassify, luminance, mix } from "../themes";
 import { type StatusContext, editorStyle, modeSegments } from "../editors";
@@ -709,16 +709,18 @@ function tabStrip(group: GroupBox, snippet: Snippet, p: ChromePalette): string {
 
     const labelX = tx + fs * 0.85 + iconW;
     if (isTerminal) {
-      // A chevron and an underscore: the prompt, which is what a terminal has
-      // instead of a file type.
-      const gx = tx + fs * 0.85;
-      const gy = box.y + (h - ms) / 2;
+      // The shell's own prompt, in the shell's own typeface, where a file icon
+      // would be. `%` for zsh, `$` for bash, a chevron for fish: the mark a
+      // reader identifies a terminal by before reading a word of it.
       out.push(
-        `<path d="M ${n(gx + ms * 0.16)} ${n(gy + ms * 0.26)} l ${n(ms * 0.3)} ${n(ms * 0.24)} l ${n(
-          -ms * 0.3,
-        )} ${n(ms * 0.24)} M ${n(gx + ms * 0.56)} ${n(gy + ms * 0.76)} h ${n(ms * 0.3)}" fill="none" stroke="${
-          tab.active ? p.tabActiveFg : p.tabInactiveFg
-        }" stroke-opacity="0.85" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`,
+        uiText(
+          tx + fs * 0.85,
+          box.y + h / 2 + fs * 0.32,
+          promptFor(tab.name),
+          fs * 0.82,
+          tab.active ? p.tabActiveFg : p.tabInactiveFg,
+          ' fill-opacity="0.8"',
+        ),
       );
     } else if (showIcons) {
       out.push(markGlyph(iconFor(tab.name, group.pane.lang), tx + fs * 0.85, box.y + (h - ms) / 2, ms, !tab.active));

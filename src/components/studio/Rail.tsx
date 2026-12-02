@@ -17,7 +17,7 @@ import {
 } from "@/lib/frames";
 import { toolNameFor } from "@/lib/format";
 import { fileMark } from "@/lib/icons";
-import { allLanguages } from "@/lib/languages";
+import { DEFAULT_LANG, TERMINAL_SHELLS, allLanguages } from "@/lib/languages";
 import { EDITOR_STYLES, editorStyle } from "@/lib/editors";
 import { DEFAULT_SNIPPET, PRESETS, type Pane, type Snippet, forLanguage, newPane } from "@/lib/snippet";
 import {
@@ -783,6 +783,11 @@ function EditorPanel({ snippet, update }: RailProps) {
 // Panes
 // ---------------------------------------------------------------------------
 
+/** Everything a terminal pane takes from the shell it is running. */
+function shellPatch(shell: (typeof TERMINAL_SHELLS)[number]): Partial<Pane> {
+  return { lang: shell.lang, title: shell.title, ghostTabs: [] };
+}
+
 function PanesPanel({
   snippet,
   update,
@@ -896,17 +901,68 @@ function PanesPanel({
           snippet.panes.length > 1 ? `Editing ${active.title}` : "This pane"
         }
       >
-        <Listbox
-          // 242 of them. Walking that with arrow keys is not a design.
-          searchable
-          label="Language"
-          value={active.lang}
-          hint={
+        {/* What this pane is, before what is in it.
+            A terminal was only reachable by picking the Terminal preset, which
+            meant the one pane kind that is not an editor could not be chosen
+            without throwing away your whole look to get it. */}
+        <Segmented
+          label="Pane"
+          value={active.kind}
+          onChange={(kind) => {
+            if (kind === active.kind) return;
+            updatePane(
+              active.id,
+              kind === "terminal"
+                ? { kind, ...shellPatch(TERMINAL_SHELLS[0]) }
+                : /*
+                   * Back to a file.
+                   *
+                   * The name goes with it, because "zsh" is not a filename and
+                   * leaving it there is how a shell session's name ends up on
+                   * somebody's TypeScript. So does the grammar: the language
+                   * on a terminal pane was chosen by the shell picker, not by
+                   * anybody, and carrying `powershell` into a code pane means
+                   * the next thing pasted is highlighted as PowerShell for no
+                   * reason either of us could explain.
+                   */
+                  {
+                    kind,
+                    ...forLanguage(
+                      { ...active, title: "" },
+                      TERMINAL_SHELLS.some((x) => x.lang === active.lang) ? DEFAULT_LANG : active.lang,
+                    ),
+                  },
+            );
+          }}
+          options={[
+            { value: "code", label: "Code" },
+            { value: "terminal", label: "Terminal" },
+          ]}
+        />
+
+        {active.kind === "terminal" ? (
+          <Listbox
+            label="Shell"
+            value={TERMINAL_SHELLS.find((x) => active.title.toLowerCase().includes(x.id))?.id ?? "zsh"}
+            hint={TERMINAL_SHELLS.find((x) => active.title.toLowerCase().includes(x.id))?.note}
+            options={TERMINAL_SHELLS.map((x) => ({ value: x.id, label: x.label, hint: x.note }))}
+            onChange={(id) => {
+              const shell = TERMINAL_SHELLS.find((x) => x.id === id);
+              if (shell) updatePane(active.id, shellPatch(shell));
+            }}
+          />
+        ) : (
+          <Listbox
+            // 242 of them. Walking that with arrow keys is not a design.
+            searchable
+            label="Language"
+            value={active.lang}
+            hint={
             toolNameFor(active.lang)
               ? `Format runs ${toolNameFor(active.lang)}.`
               : "No formatter parses this, so the code stays exactly as pasted."
-          }
-          options={[
+            }
+            options={[
             ...featured.map((l) => ({
               value: l.id,
               label: l.label,
@@ -919,9 +975,10 @@ function PanesPanel({
               group: `Everything else (${rest.length})`,
               adornment: <Mark lang={l.id} />,
             })),
-          ]}
-          onChange={(lang) => updatePane(active.id, forLanguage(active, lang))}
-        />
+            ]}
+            onChange={(lang) => updatePane(active.id, forLanguage(active, lang))}
+          />
+        )}
 
         <TextInput
           label="File name"

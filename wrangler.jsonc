@@ -14,6 +14,12 @@
   // og:image URL point at. Declared here so a deploy attaches it rather than
   // it having to be re-pointed by hand in the dashboard; the zone has to be on
   // the same Cloudflare account, which it is.
+  // Keep the workers.dev address working alongside the custom domain. Without
+  // this, wrangler disables it the moment `routes` appears — which takes the
+  // site dark for as long as the custom domain's DNS takes to come up, and
+  // leaves no way in if that domain is ever misconfigured.
+  "workers_dev": true,
+
   "routes": [
     { "pattern": "codeshots.app", "custom_domain": true },
     { "pattern": "www.codeshots.app", "custom_domain": true }

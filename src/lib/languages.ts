@@ -228,3 +228,49 @@ export function indentStyleOf(code: string, lang: string): "tab" | "space" {
   if (spaces > tabs) return "space";
   return indentsWithTabs(lang) ? "tab" : "space";
 }
+
+/**
+ * The shells a terminal pane can be, and how each one greets you.
+ *
+ * A terminal pane used to be one undifferentiated thing with a generic `>_`
+ * on it, which is wrong in the way a VS Code window with no tabs is wrong:
+ * the prompt is the single most recognisable mark a shell has, and they are
+ * all different. A zsh session opens with `%`, bash with `$`, fish and the
+ * starship prompt with `❯`, PowerShell with `PS>`. Getting it wrong is the
+ * detail that tells a reader nobody checked.
+ *
+ * The grammar matters too. `shellsession` highlights a transcript — prompt
+ * lines picked out from their output — which is what a terminal pane holds;
+ * fish and PowerShell have grammars of their own.
+ */
+export type Shell = {
+  id: string;
+  label: string;
+  /** What the pane is called, and what the prompt glyph is derived from. */
+  title: string;
+  /** Shiki grammar for the session. */
+  lang: string;
+  /** The prompt character, drawn in the panel header. */
+  prompt: string;
+  note: string;
+};
+
+export const TERMINAL_SHELLS: Shell[] = [
+  { id: "zsh", label: "zsh", title: "zsh", lang: "shellsession", prompt: "%", note: "The default on macOS since Catalina." },
+  { id: "bash", label: "bash", title: "bash", lang: "shellsession", prompt: "$", note: "The default nearly everywhere else." },
+  { id: "fish", label: "fish", title: "fish", lang: "fish", prompt: "❯", note: "A chevron prompt, as starship also draws." },
+  { id: "powershell", label: "PowerShell", title: "pwsh", lang: "powershell", prompt: "PS>", note: "Windows, and cross-platform pwsh." },
+];
+
+/**
+ * The prompt a terminal pane should show, worked out from its name.
+ *
+ * Derived rather than stored: the pane already carries the shell's name as its
+ * title, and a second field saying the same thing is a second field to get out
+ * of step. An unrecognised name falls back to `$`, which is the one every
+ * reader will accept for a shell they cannot identify.
+ */
+export function promptFor(title: string): string {
+  const name = title.trim().toLowerCase();
+  return TERMINAL_SHELLS.find((s) => name.includes(s.id) || name.includes(s.title))?.prompt ?? "$";
+}
