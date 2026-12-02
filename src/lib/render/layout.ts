@@ -1,0 +1,679 @@
+import type { ThemedToken } from "shiki";
+import { editorStyle } from "../editors";
+import { monoFont } from "../fonts";
+import {
+  TILT_BY_ID,
+  bezelFor,
+  device as deviceSpec,
+  laptopBaseHeight,
+  laptopBaseOverhang,
+  screenFor,
+  transformedBounds,
+} from "../frames";
+import { FRAME_RATIOS, type LineMark, type Pane, type Snippet, focusActive } from "../snippet";
+
+/**
+ * Where everything goes, worked out as arithmetic.
+ *
+ * Because every face Codeshots ships is true monospace with a known advance
+ * width, the position of every glyph is a multiplication rather than a
+ * measurement. That one fact is what makes the renderer honest: the same
+ * numbers come out in the editor, on the server and inside an exported file, so
+ * the preview is not an approximation of the export — it is the export, drawn
+ * at a different scale.
+ *
+ * It also means there is no html-to-canvas step anywhere, which is where every
+ * other tool of this kind loses fidelity: no missing webfont, no dropped
+ * shadow, no 1px drift between what somebody saw and what they downloaded.
+ */
+
+// ---------------------------------------------------------------------------
+// Text measurement
+// ---------------------------------------------------------------------------
+
+/** Columns a character occupies. East Asian and emoji glyphs take two. */
+export function charWidth(cp: number): number {
+  if (cp === 9) return -1; // tab, resolved against tabSize by the caller
+  if (
+    (cp >= 0x1100 && cp <= 0x115f) ||
+    (cp >= 0x2e80 && cp <= 0x303e) ||
+    (cp >= 0x3041 && cp <= 0x33ff) ||
+    (cp >= 0x3400 && cp <= 0x4dbf) ||
+    (cp >= 0x4e00 && cp <= 0x9fff) ||
+    (cp >= 0xa000 && cp <= 0xa4cf) ||
+    (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xfe30 && cp <= 0xfe6f) ||
+    (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) ||
+    (cp >= 0x1f300 && cp <= 0x1f9ff) ||
+    (cp >= 0x20000 && cp <= 0x3fffd)
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
+/** Column width of a string, resolving tabs against `tabSize`. */
+export function columnsOf(text: string, tabSize: number, startColumn = 0): number {
+  let col = startColumn;
+  for (const ch of text) {
+    const w = charWidth(ch.codePointAt(0)!);
+    col += w === -1 ? tabSize - (col % tabSize) : w;
+  }
+  return col - startColumn;
+}
+
+export type Piece = {
+  text: string;
+  col: number;
+  color: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+};
+
+export type RenderLine = {
+  /** Number printed in the gutter, or null for a wrapped continuation. */
+  number: number | null;
+  pieces: Piece[];
+  mark?: LineMark;
+  /** Dimmed because other lines are focused. */
+  dimmed: boolean;
+  continuation: boolean;
+  /** Leading whitespace in columns, used to draw indent guides. */
+  indent: number;
+};
+
+const BOLD = 1;
+const ITALIC = 2;
+const UNDERLINE = 4;
+
+function expandTabs(text: string, tabSize: number, startColumn: number): string {
+  if (!text.includes("\t")) return text;
+  let out = "";
+  let col = startColumn;
+  for (const ch of text) {
+    if (ch === "\t") {
+      const pad = tabSize - (col % tabSize);
+      out += " ".repeat(pad);
+      col += pad;
+    } else {
+      out += ch;
+      col += charWidth(ch.codePointAt(0)!);
+    }
+  }
+  return out;
+}
+
+/**
+ * Split a run of pieces at `limit` columns, carrying the remainder onto a new
+ * row. Wrapping breaks at a space where there is one within reach of the limit,
+ * and mid-token otherwise, which is what an editor does and what a reader
+ * expects.
+ */
+function wrapPieces(pieces: Piece[], limit: number, indent: number): Piece[][] {
+  const rows: Piece[][] = [];
+  let pending = pieces;
+  let offset = 0;
+  let firstRow = true;
+
+  while (pending.length > 0) {
+    const budget = Math.max(8, limit - (firstRow ? 0 : indent));
+    const end = offset + budget;
+    const last = pending[pending.length - 1];
+    const lineEnd = last.col + columnsOf(last.text, 1, last.col);
+
+    if (lineEnd <= end) {
+      rows.push(pending.map((p) => ({ ...p, col: p.col - offset + (firstRow ? 0 : indent) })));
+      break;
+    }
+
+    let breakAt = end;
+    const flat = pending.map((p) => p.text).join("");
+    const flatStart = pending[0].col;
+    const idx = end - flatStart;
+    if (idx > 0 && idx <= flat.length) {
+      const space = flat.lastIndexOf(" ", idx);
+      if (space > 0 && idx - space < budget * 0.35) breakAt = flatStart + space + 1;
+    }
+
+    const head: Piece[] = [];
+    const tail: Piece[] = [];
+    for (const p of pending) {
+      const pEnd = p.col + columnsOf(p.text, 1, p.col);
+      if (pEnd <= breakAt) head.push(p);
+      else if (p.col >= breakAt) tail.push(p);
+      else {
+        const cut = breakAt - p.col;
+        head.push({ ...p, text: p.text.slice(0, cut) });
+        tail.push({ ...p, text: p.text.slice(cut), col: breakAt });
+      }
+    }
+
+    rows.push(head.map((p) => ({ ...p, col: p.col - offset + (firstRow ? 0 : indent) })));
+    if (tail.length === 0) break;
+    pending = tail;
+    offset = breakAt - (firstRow ? 0 : indent);
+    firstRow = false;
+  }
+
+  return rows.length > 0 ? rows : [[]];
+}
+
+function leadingIndent(pieces: Piece[]): number {
+  const flat = pieces.map((p) => p.text).join("");
+  return flat.match(/^\s*/)?.[0].length ?? 0;
+}
+
+export function buildLines(tokenLines: ThemedToken[][], pane: Pane, snippet: Snippet): RenderLine[] {
+  const dimOthers = focusActive(pane.marks);
+  const out: RenderLine[] = [];
+
+  tokenLines.forEach((tokens, i) => {
+    const lineNo = pane.startLine + i;
+    const mark = pane.marks[i + 1];
+
+    let col = 0;
+    const pieces: Piece[] = [];
+    for (const t of tokens) {
+      const text = expandTabs(t.content, snippet.tabSize, col);
+      if (text.length > 0) {
+        pieces.push({
+          text,
+          col,
+          color: t.color ?? "currentColor",
+          bold: Boolean(t.fontStyle && t.fontStyle & BOLD),
+          italic: Boolean(t.fontStyle && t.fontStyle & ITALIC),
+          underline: Boolean(t.fontStyle && t.fontStyle & UNDERLINE),
+        });
+        col += columnsOf(text, snippet.tabSize, col);
+      }
+    }
+
+    const indent = leadingIndent(pieces);
+    const base = {
+      mark,
+      // An explicitly marked line is never dimmed. Focus answers "look here";
+      // a diff mark is already an answer of its own, so dimming it would be
+      // the renderer arguing with the person who placed it.
+      dimmed: dimOthers && mark === undefined,
+      indent,
+    };
+
+    if (pane.wrapAt > 0 && col > pane.wrapAt) {
+      const rows = wrapPieces(pieces, pane.wrapAt, Math.min(indent, 24));
+      rows.forEach((row, r) => {
+        out.push({ ...base, number: r === 0 ? lineNo : null, pieces: row, continuation: r > 0 });
+      });
+    } else {
+      out.push({ ...base, number: lineNo, pieces, continuation: false });
+    }
+  });
+
+  while (out.length > 1 && out[out.length - 1].pieces.length === 0) out.pop();
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Chrome sizing
+// ---------------------------------------------------------------------------
+
+export type Box = { x: number; y: number; w: number; h: number };
+
+export type GroupBox = {
+  pane: Pane;
+  lines: RenderLine[];
+  /** Position within the editor area. */
+  box: Box;
+  tabBarH: number;
+  breadcrumbH: number;
+  captionH: number;
+  gutterW: number;
+  gutterDigits: number;
+  minimapW: number;
+  /** Where the first character of line 1 sits, relative to the window. */
+  codeX: number;
+  codeY: number;
+  codeW: number;
+  codeH: number;
+  maxColumns: number;
+};
+
+export type Metrics = {
+  // Text metrics
+  advance: number;
+  lineHeight: number;
+  baseline: number;
+
+  // Window interior
+  titleBarH: number;
+  browserBarH: number;
+  /** JetBrains' navigation bar, 0 for every other editor. */
+  navBarH: number;
+  activityBarW: number;
+  sidebarW: number;
+  statusBarH: number;
+  editorArea: Box;
+  groups: GroupBox[];
+  /** Thickness of the line between split groups. */
+  dividerW: number;
+
+  // Window and canvas
+  windowW: number;
+  windowH: number;
+  /** Device shell box, relative to the canvas, before any tilt. */
+  shellX: number;
+  shellY: number;
+  shellW: number;
+  shellH: number;
+  /** Where the window sits inside the shell. */
+  windowInShellX: number;
+  windowInShellY: number;
+  /** Bezel thickness, so the renderer draws the same shell the layout reserved. */
+  bezel: { top: number; side: number; bottom: number };
+  /** Room reserved at the top of the screen for a handset's island. */
+  topInset: number;
+  /** The body (laptop lid, phone body) inside the shell box. */
+  lidX: number;
+  lidW: number;
+  lidH: number;
+  /** Height of the laptop base below the lid, 0 for everything else. */
+  baseH: number;
+  /** How far the laptop base overhangs the lid on each side. */
+  overhang: number;
+  /** Whether the device permits the window's own title bar. */
+  windowChrome: boolean;
+
+  width: number;
+  height: number;
+  lineCount: number;
+};
+
+function titleBarHeight(snippet: Snippet, fs: number): number {
+  // A phone has no traffic lights, so the bar is dropped rather than drawn
+  // somewhere it would never appear.
+  if (snippet.frame === "none" || !deviceSpec(snippet.device).windowChrome) return 0;
+  return Math.round(Math.max(26, fs * 2.3));
+}
+
+function browserBarHeight(snippet: Snippet, fs: number): number {
+  return snippet.device === "browser" ? Math.round(Math.max(32, fs * 2.7)) : 0;
+}
+
+function navBarHeight(snippet: Snippet, fs: number): number {
+  // Only a navigation bar set to the top takes a row of its own. One set to
+  // the bottom lives inside the status bar, which is already there.
+  return editorStyle(snippet.editor).navBar === "top" ? Math.round(Math.max(22, fs * 1.9)) : 0;
+}
+
+function tabBarHeight(snippet: Snippet, fs: number): number {
+  const style = editorStyle(snippet.editor);
+  // A modeline editor has no header strip at all; Xcode's jump bar is its
+  // header and is drawn there whether or not tabs are switched on.
+  if (style.header === "none") return 0;
+  if (style.header === "jumpbar") return Math.round(Math.max(26, fs * style.headerScale));
+  return snippet.tabs ? Math.round(Math.max(28, fs * style.headerScale)) : 0;
+}
+
+function breadcrumbHeight(snippet: Snippet, fs: number): number {
+  const style = editorStyle(snippet.editor);
+  // Zed and Xcode show the path whether or not breadcrumbs were asked for:
+  // in those editors it is not an option, it is where the file name lives.
+  if (style.pathRow || style.header === "jumpbar") return Math.round(Math.max(20, fs * 1.75));
+  // And an editor that already shows the path somewhere else does not get a
+  // second copy of it under the tabs.
+  if (style.suppressesBreadcrumb) return 0;
+  return snippet.breadcrumbs ? Math.round(Math.max(20, fs * 1.7)) : 0;
+}
+
+function statusBarHeight(snippet: Snippet, fs: number): number {
+  const style = editorStyle(snippet.editor);
+  if (!snippet.statusBar || style.status === "none") return 0;
+  const bar = Math.round(Math.max(22, fs * (style.status === "powerline" ? 2 : 1.75)));
+  return style.commandLine ? bar + Math.round(fs * 1.6) : bar;
+}
+
+/**
+ * The explorer is sized to its longest row rather than to a fixed width, so a
+ * project called `api` does not get the same sidebar as one called
+ * `platform-services-gateway`.
+ */
+function sidebarWidth(snippet: Snippet, fs: number): number {
+  if (!snippet.sidebar || editorStyle(snippet.editor).suppressesSidebar) return 0;
+  const longest = Math.max(
+    snippet.folder.length,
+    ...snippet.panes.flatMap((p) => [p.title.length, ...p.ghostTabs.map((t) => t.length)]),
+    10,
+  );
+  return Math.round(Math.min(Math.max(fs * 11, longest * fs * 0.62 + fs * 3.6), fs * 18));
+}
+
+function activityBarWidth(snippet: Snippet, fs: number): number {
+  // Only editors that actually have a vertical icon rail get one. Drawing VS
+  // Code's rail beside Zed or Sublime is the single thing that made every
+  // editor here look like VS Code.
+  if (!snippet.activityBar || editorStyle(snippet.editor).rail === "none") return 0;
+  return Math.round(Math.max(36, fs * 3.1));
+}
+
+function minimapWidth(snippet: Snippet, fs: number): number {
+  const on = snippet.minimap || editorStyle(snippet.editor).forcesMinimap;
+  return on ? Math.round(Math.max(52, fs * 5)) : 0;
+}
+
+export type PaneLines = { pane: Pane; lines: RenderLine[] };
+
+/**
+ * How far below the shell the mirrored image reaches, in px.
+ *
+ * This single number has to serve two jobs that used to be written out
+ * separately: the canvas reserves it, and the reflection's mask fades over
+ * exactly it. When those were two formulas they disagreed, and the mirror was
+ * being cut off by the bottom edge of the picture in every permutation that
+ * used one — a hard horizontal line across a fade, which is the one thing a
+ * reflection must never have.
+ *
+ * It scales with the strength, so a faint reflection is short and a strong one
+ * is long, rather than every setting reserving the same deep band of empty
+ * canvas and fading out well before reaching the bottom of it.
+ */
+/**
+ * The four shadow presets, as a drop-shadow filter's own parameters.
+ *
+ * They live here rather than beside the code that draws them because the
+ * canvas has to be big enough to hold one, and a renderer and a layout that
+ * each keep their own copy of a number eventually disagree about it — which
+ * is exactly how the reflection ended up being cropped.
+ */
+export const SHADOW_EXTENT: Array<{ dy: number; blur: number; opacity: number } | null> = [
+  null,
+  { dy: 2, blur: 9, opacity: 0.2 },
+  { dy: 16, blur: 36, opacity: 0.34 },
+  { dy: 40, blur: 84, opacity: 0.5 },
+];
+
+/**
+ * The canvas room a drop shadow needs, in px.
+ *
+ * A shadow is drawn by a filter under an opaque window, so the only part of
+ * it anybody ever sees is the part that falls on bare canvas. With the
+ * padding at zero there is no bare canvas, and "dramatic" — a forty-pixel
+ * offset under an eighty-four-pixel blur — came out as a faint smudge in the
+ * corners or as nothing at all.
+ *
+ * So the padding has a floor when a shadow is asked for: enough for the blur
+ * to finish and the offset to clear. Growing the picture is the smaller
+ * surprise. Somebody who turns a shadow on and sees no shadow has been given
+ * a broken control; somebody who turns it on and sees the canvas make room
+ * for it has been given the thing they asked for.
+ *
+ * Kept here beside the reflection's own reserve, because they are the same
+ * mistake waiting to be made twice.
+ */
+export function shadowRoom(shadow: 0 | 1 | 2 | 3): number {
+  const spec = SHADOW_EXTENT[shadow];
+  return spec ? Math.round(spec.blur * 0.7 + spec.dy) : 0;
+}
+
+export function reflectionDepth(shellH: number, reflection: number): number {
+  if (reflection <= 0) return 0;
+  return Math.round(shellH * 0.34 * reflection + 6);
+}
+
+export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
+  const font = monoFont(snippet.font);
+  const fs = snippet.fontSize;
+  const advance = fs * font.advance;
+  const lineHeight = Math.round(fs * snippet.lineHeight * 100) / 100;
+  const baseline = lineHeight / 2 + fs * 0.36;
+
+  const titleBarH = titleBarHeight(snippet, fs);
+  const browserBarH = browserBarHeight(snippet, fs);
+  const navBarH = navBarHeight(snippet, fs);
+  const activityBarW = activityBarWidth(snippet, fs);
+  const sidebarW = sidebarWidth(snippet, fs);
+  const statusBarH = statusBarHeight(snippet, fs);
+  const tabBarH = tabBarHeight(snippet, fs);
+  const breadcrumbH = breadcrumbHeight(snippet, fs);
+  const minimapW = minimapWidth(snippet, fs);
+  const dividerW = snippet.split === "none" || paneLines.length < 2 ? 0 : 1;
+
+  const codePadX = Math.round(fs * 1.35);
+  const codePadTop = Math.round(fs * 0.8);
+  const codePadBottom = Math.round(fs * (snippet.langBadge ? 2.3 : 1.1));
+
+  // --- Natural size of each group ------------------------------------------
+  const natural = paneLines.map(({ pane, lines }) => {
+    const maxColumns = lines.reduce((m, l) => {
+      const last = l.pieces[l.pieces.length - 1];
+      if (!last) return m;
+      return Math.max(m, last.col + columnsOf(last.text, snippet.tabSize, last.col));
+    }, 1);
+
+      const highest = lines.reduce((m, l) => Math.max(m, l.number ?? 0), 0);
+    const gutterDigits = Math.max(2, String(highest).length);
+    const gutterW = snippet.lineNumbers ? Math.round(gutterDigits * advance + fs * 1.9) : 0;
+
+    const codeW = Math.ceil(maxColumns * advance);
+    // An editor that fills the rest of the buffer with tildes needs rows to
+    // put them on, so its pane never shrinks to exactly the code.
+    const minRows = editorStyle(snippet.editor).filler ? Math.max(lines.length + 4, 14) : lines.length;
+    const codeH = Math.ceil(minRows * lineHeight);
+    const captionH = pane.caption.trim() ? Math.round(fs * 2.2) : 0;
+
+    return {
+      pane,
+      lines,
+      maxColumns,
+      gutterDigits,
+      gutterW,
+      codeW,
+      codeH,
+      captionH,
+      w: gutterW + codePadX + codeW + codePadX + minimapW,
+      h: tabBarH + breadcrumbH + codePadTop + codeH + codePadBottom + captionH,
+    };
+  });
+
+  // --- Compose the editor area ---------------------------------------------
+  const split = paneLines.length > 1 ? snippet.split : "none";
+  let areaW: number;
+  let areaH: number;
+
+  if (split === "row") {
+    // Equal columns, as a real split editor gives you. Comparing a before
+    // with an after is the whole point of this layout, and two panels of
+    // different widths make the comparison harder than it needs to be.
+    const widest = Math.max(...natural.map((g) => g.w));
+    natural.forEach((g) => {
+      g.w = widest;
+    });
+    areaW = widest * natural.length + dividerW * (natural.length - 1);
+    areaH = Math.max(...natural.map((g) => g.h));
+  } else if (split === "column") {
+    areaW = Math.max(...natural.map((g) => g.w));
+    areaH = natural.reduce((n, g) => n + g.h, 0) + dividerW * (natural.length - 1);
+  } else {
+    areaW = natural[0].w;
+    areaH = natural[0].h;
+  }
+
+  // A window with an explorer needs enough height for the tree to look right.
+  const sidebarMinH = snippet.sidebar && !editorStyle(snippet.editor).suppressesSidebar
+    ? Math.round(fs * 2.1) * (3 + snippet.panes.length + snippet.panes.reduce((n, p) => n + p.ghostTabs.length, 0)) +
+      fs * 3
+    : 0;
+  areaH = Math.max(areaH, sidebarMinH);
+
+  // A device with a screen of its own decides the size: the editor is let out
+  // to fill it, rather than the device being stretched around the editor.
+  // Doing it the other way round is what produced a square phone.
+  const spec = deviceSpec(snippet.device);
+  const chromeW = activityBarW + sidebarW;
+  const chromeH = titleBarH + browserBarH + navBarH + statusBarH;
+
+  // A laptop screen is far wider than a short snippet needs, and code pinned
+  // to the top-left of all that space reads as a mistake. Where the device
+  // added the height, the code is centred in what it added — except on a
+  // device with a safe area, where it starts below the cut-out instead.
+  const safe = spec.safe;
+  // The screen's own width is not known yet — it depends on what the content
+  // needs, which is what is being worked out here — so the safe area is taken
+  // from the width the content already implies. The screen only ever grows
+  // from there, so this under-estimates slightly rather than overlapping.
+  const safeBasis = Math.max(chromeW + areaW, spec.minScreenWidth);
+  const safeTop = safe ? Math.round(safeBasis * safe.top) : 0;
+  const safeBottom = safe ? Math.round(safeBasis * safe.bottom) : 0;
+  // The safe area moves the editor box, so the code must not also be pushed
+  // down inside it — doing both left a band of empty editor between the file
+  // name and the first line.
+  const topInset = 0;
+  const naturalAreaH = areaH;
+
+  const screen = screenFor(spec, chromeW + areaW, chromeH + areaH + safeTop + safeBottom);
+
+  areaW = Math.max(areaW, screen.w - chromeW);
+  areaH = Math.max(areaH + safeTop + safeBottom, screen.h - chromeH);
+
+  // A screen with a safe area puts its content at the top of it. Centring the
+  // code in a screen twice as tall as the snippet leaves a void above and
+  // below and reads as a bug; a phone showing a short file shows it from the
+  // top, like every other phone.
+  const centreY =
+    safe || spec.screenRatio === null
+      ? 0
+      : Math.max(0, Math.round((areaH - topInset - naturalAreaH) / 2));
+
+  // The inset moves the whole editor box, not just the code inside it. Moving
+  // only the code left the tab strip at the very top of the display, directly
+  // underneath the cut-out, with the pill sitting over two of the tabs.
+  const editorArea: Box = {
+    x: chromeW,
+    y: titleBarH + browserBarH + navBarH + (safe ? safeTop : 0),
+    w: areaW,
+    h: safe ? areaH - safeTop - safeBottom : areaH,
+  };
+
+  // --- Place each group ----------------------------------------------------
+  const groups: GroupBox[] = [];
+  let cursorX = editorArea.x;
+  let cursorY = editorArea.y;
+
+  // Share any room the device added, so the panes still divide the screen
+  // evenly rather than leaving a gap down one side.
+  const columnW =
+    split === "row" ? (areaW - dividerW * (natural.length - 1)) / natural.length : areaW;
+  const extraH =
+    split === "column"
+      ? (areaH - dividerW * (natural.length - 1) - natural.reduce((n, g) => n + g.h, 0)) /
+        natural.length
+      : 0;
+
+  for (const g of natural) {
+    const rowH = g.h + Math.max(0, extraH);
+    const box: Box =
+      split === "row"
+        ? { x: cursorX, y: editorArea.y, w: columnW, h: areaH }
+        : split === "column"
+          ? { x: editorArea.x, y: cursorY, w: areaW, h: rowH }
+          : { x: editorArea.x, y: editorArea.y, w: areaW, h: areaH };
+
+    groups.push({
+      pane: g.pane,
+      lines: g.lines,
+      box,
+      tabBarH,
+      breadcrumbH,
+      captionH: g.captionH,
+      gutterW: g.gutterW,
+      gutterDigits: g.gutterDigits,
+      minimapW,
+      codeX: box.x + g.gutterW + codePadX,
+      codeY: box.y + tabBarH + breadcrumbH + codePadTop + topInset + centreY,
+      codeW: g.codeW,
+      codeH: g.codeH,
+      maxColumns: g.maxColumns,
+    });
+
+    if (split === "row") cursorX += columnW + dividerW;
+    if (split === "column") cursorY += rowH + dividerW;
+  }
+
+  // --- Window, shell, canvas ------------------------------------------------
+  const windowW = Math.ceil(activityBarW + sidebarW + areaW);
+  const windowH = Math.ceil(titleBarH + browserBarH + navBarH + areaH + statusBarH);
+
+  const bezel = bezelFor(spec, windowW);
+  const lidW = windowW + bezel.side * 2;
+  const lidH = windowH + bezel.top + bezel.bottom;
+
+  // The laptop base is wider than the lid and sits under it.
+  const baseH = snippet.device === "laptop" ? laptopBaseHeight(windowW) : 0;
+  const overhang = snippet.device === "laptop" ? laptopBaseOverhang(lidW) : 0;
+
+  // The shadow and the reflection both need bare canvas to fall on, so the
+  // padding is lifted to whatever they require rather than being taken at
+  // face value and then cropping them.
+  const padding = Math.max(snippet.padding, shadowRoom(snippet.shadow));
+
+  const shellW = lidW + overhang * 2;
+  const shellH = lidH + baseH;
+
+  const tilt = TILT_BY_ID.get(snippet.tilt) ?? TILT_BY_ID.get("flat")!;
+  const reflectionH = reflectionDepth(shellH, snippet.reflection);
+  const tilted = transformedBounds(shellW, shellH + reflectionH, tilt, snippet.rotate);
+
+  let width = tilted.width + padding * 2;
+  let height = tilted.height + padding * 2;
+
+  // A shape adds canvas around the window. It never crops: a snippet cut off at
+  // the edge is useless, so the ratio is reached by giving the window more room.
+  if (snippet.shape !== "auto") {
+    const ratio = FRAME_RATIOS[snippet.shape];
+    if (width / height < ratio) width = Math.ceil(height * ratio);
+    else height = Math.ceil(width / ratio);
+  }
+
+  const shellX = Math.round((width - shellW) / 2);
+  const shellY = Math.round((height - shellH - reflectionH) / 2);
+
+  return {
+    advance,
+    lineHeight,
+    baseline,
+    titleBarH,
+    browserBarH,
+    navBarH,
+    activityBarW,
+    sidebarW,
+    statusBarH,
+    editorArea,
+    groups,
+    dividerW,
+    windowW,
+    windowH,
+    shellX,
+    shellY,
+    shellW,
+    shellH,
+    windowInShellX: overhang + bezel.side,
+    windowInShellY: bezel.top,
+    bezel,
+    topInset,
+    lidX: overhang,
+    lidW,
+    lidH,
+    baseH,
+    overhang,
+    windowChrome: spec.windowChrome,
+    width,
+    height,
+    lineCount: groups.reduce((n, g) => n + g.lines.length, 0),
+  };
+}
+
+/** Horizontal padding inside a group, exposed so the renderer agrees with us. */
+export function codePadX(fontSize: number): number {
+  return Math.round(fontSize * 1.35);
+}

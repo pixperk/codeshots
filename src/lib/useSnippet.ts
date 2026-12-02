@@ -1,0 +1,282 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { registerCustomTheme } from "./highlight";
+import { SAMPLES } from "./samples";
+import { DEFAULT_SNIPPET, type Pane, type Snippet, newPane } from "./snippet";
+import { decodeSnippet, encodeSnippet } from "./state";
+import { type CustomTheme, STARTER_CUSTOM, themeId } from "./themes";
+
+const STORAGE_KEY = "codeshots:snippet:v2";
+const THEMES_KEY = "codeshots:themes:v1";
+const HISTORY_LIMIT = 80;
+
+/**
+ * The studio's state: the composition, undo, a saved draft, and the themes
+ * somebody has built.
+ *
+ * Where a composition comes from, in order: the link they opened, then the
+ * draft their own browser kept, then the sample. Nothing is uploaded at any
+ * point — the draft lives in localStorage and a shared link carries everything
+ * inside itself, so pasted code never reaches a server.
+ */
+export function useSnippet() {
+  const [snippet, setSnippet] = useState<Snippet>(DEFAULT_SNIPPET);
+  const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [, forceHistory] = useState(0);
+
+  const past = useRef<Snippet[]>([]);
+  const future = useRef<Snippet[]>([]);
+  // Typing should undo in words, not keystrokes; other edits undo one at a time.
+  const lastPush = useRef(0);
+
+  // --- Load ----------------------------------------------------------------
+  useEffect(() => {
+    let saved: CustomTheme[] = [];
+    try {
+      const raw = window.localStorage.getItem(THEMES_KEY);
+      if (raw) saved = JSON.parse(raw) as CustomTheme[];
+    } catch {
+      saved = [];
+    }
+
+    const fromHash = window.location.hash.length > 1 ? decodeSnippet(window.location.hash.slice(1)) : null;
+
+    if (fromHash?.customTheme) {
+      // A theme that arrived in a link is kept for the session but not written
+      // to their library unless they save it: a link should not quietly add
+      // things to somebody's own collection.
+      saved = [fromHash.customTheme, ...saved.filter((t) => t.name !== fromHash.customTheme!.name)];
+    }
+
+    setCustomThemes(saved);
+    void Promise.all(saved.map((t) => registerCustomTheme(t).catch(() => {})));
+
+    if (fromHash) {
+      setSnippet(fromHash.snippet);
+      setHydrated(true);
+      return;
+    }
+
+    // A language page links here with ?lang=, which should win over a draft:
+    // somebody arriving from the Go page wants Go, not yesterday's TypeScript.
+    const wanted = new URLSearchParams(window.location.search).get("lang");
+    const sample = wanted ? SAMPLES[wanted] : undefined;
+    if (sample) {
+      setSnippet({
+        ...DEFAULT_SNIPPET,
+        panes: [newPane({ lang: wanted!, title: sample.file, code: sample.code, ghostTabs: [] })],
+      });
+      setHydrated(true);
+      return;
+    }
+
+    try {
+      const draft = window.localStorage.getItem(STORAGE_KEY);
+      if (draft) {
+        const restored = decodeSnippet(draft);
+        if (restored) {
+          setSnippet(restored.snippet);
+          setDirty(true);
+        }
+      }
+    } catch {
+      // A browser with storage switched off still gets a working editor.
+    }
+    setHydrated(true);
+  }, []);
+
+  // --- Save ----------------------------------------------------------------
+  useEffect(() => {
+    if (!hydrated || !dirty) return;
+    const t = setTimeout(() => {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, encodeSnippet(snippet));
+      } catch {
+        // Over quota, or private mode. The editor keeps working regardless.
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [snippet, hydrated, dirty]);
+
+  const bump = useCallback(() => forceHistory((v) => v + 1), []);
+
+  const commit = useCallback(
+    (next: (current: Snippet) => Snippet, coalesce = false) => {
+      setSnippet((current) => {
+        const now = Date.now();
+        if (!(coalesce && now - lastPush.current < 700)) {
+          past.current = [...past.current.slice(-HISTORY_LIMIT), current];
+          future.current = [];
+        }
+        lastPush.current = now;
+        return next(current);
+      });
+      setDirty(true);
+      bump();
+    },
+    [bump],
+  );
+
+  const update = useCallback(
+    (patch: Partial<Snippet>, options?: { coalesce?: boolean }) => {
+      commit((current) => ({ ...current, ...patch }), options?.coalesce);
+    },
+    [commit],
+  );
+
+  const updatePane = useCallback(
+    (paneId: string, patch: Partial<Pane>, options?: { coalesce?: boolean }) => {
+      commit(
+        (current) => ({
+          ...current,
+          panes: current.panes.map((p) => (p.id === paneId ? { ...p, ...patch } : p)),
+        }),
+        options?.coalesce ?? "code" in patch,
+      );
+    },
+    [commit],
+  );
+
+  /**
+   * Takes no argument on purpose.
+   *
+   * It used to accept an optional source pane, which meant wiring it straight
+   * to `onClick` handed it a MouseEvent as the pane and crashed the whole
+   * editor. A function that is only ever called one way should only be
+   * callable one way.
+   */
+  const addPane = useCallback(
+    () => {
+      commit((current) => {
+        if (current.panes.length >= 4) return current;
+        const source = current.panes[current.panes.length - 1];
+        if (!source) return current;
+        const copy = newPane({
+          lang: source.lang,
+          title: nextName(source.title, current.panes.map((p) => p.title)),
+          code: source.code,
+          startLine: 1,
+        });
+        return {
+          ...current,
+          panes: [...current.panes, copy],
+          split: current.split === "none" ? "row" : current.split,
+        };
+      });
+    },
+    [commit],
+  );
+
+  const removePane = useCallback(
+    (paneId: string) => {
+      commit((current) => {
+        if (current.panes.length <= 1) return current;
+        const panes = current.panes.filter((p) => p.id !== paneId);
+        return { ...current, panes, split: panes.length === 1 ? "none" : current.split };
+      });
+    },
+    [commit],
+  );
+
+  const replace = useCallback((next: Snippet) => commit(() => next), [commit]);
+
+  const undo = useCallback(() => {
+    setSnippet((current) => {
+      const prev = past.current.pop();
+      if (!prev) return current;
+      future.current = [current, ...future.current.slice(0, HISTORY_LIMIT)];
+      return prev;
+    });
+    bump();
+  }, [bump]);
+
+  const redo = useCallback(() => {
+    setSnippet((current) => {
+      const [next, ...rest] = future.current;
+      if (!next) return current;
+      future.current = rest;
+      past.current = [...past.current, current];
+      return next;
+    });
+    bump();
+  }, [bump]);
+
+  const reset = useCallback(() => {
+    replace(DEFAULT_SNIPPET);
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+      history.replaceState(null, "", window.location.pathname);
+    } catch {
+      /* nothing to clear */
+    }
+    setDirty(false);
+  }, [replace]);
+
+  // --- Custom themes --------------------------------------------------------
+  const saveCustomTheme = useCallback(async (theme: CustomTheme) => {
+    await registerCustomTheme(theme);
+    setCustomThemes((list) => {
+      const next = [theme, ...list.filter((t) => t.name !== theme.name)].slice(0, 24);
+      try {
+        window.localStorage.setItem(THEMES_KEY, JSON.stringify(next));
+      } catch {
+        /* a theme that cannot be saved still works for this session */
+      }
+      return next;
+    });
+    return themeId(theme);
+  }, []);
+
+  const deleteCustomTheme = useCallback((name: string) => {
+    setCustomThemes((list) => {
+      const next = list.filter((t) => t.name !== name);
+      try {
+        window.localStorage.setItem(THEMES_KEY, JSON.stringify(next));
+      } catch {
+        /* nothing to persist */
+      }
+      return next;
+    });
+  }, []);
+
+  const customThemeFor = useCallback(
+    (id: string) => customThemes.find((t) => themeId(t) === id),
+    [customThemes],
+  );
+
+  return {
+    snippet,
+    update,
+    updatePane,
+    addPane,
+    removePane,
+    replace,
+    undo,
+    redo,
+    reset,
+    hydrated,
+    canUndo: past.current.length > 0,
+    canRedo: future.current.length > 0,
+    customThemes,
+    saveCustomTheme,
+    deleteCustomTheme,
+    customThemeFor,
+    starterTheme: STARTER_CUSTOM,
+  };
+}
+
+/** `api.ts` beside `api.ts` becomes `api-2.ts`, which is what a person means. */
+function nextName(name: string | undefined, taken: string[]): string {
+  if (!name) return "untitled.txt";
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  for (let i = 2; i < 20; i++) {
+    const candidate = `${stem}-${i}${ext}`;
+    if (!taken.includes(candidate)) return candidate;
+  }
+  return `${stem}-copy${ext}`;
+}

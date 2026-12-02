@@ -1,69 +1,310 @@
-import Image from "next/image";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { bundledLanguagesInfo, bundledThemesInfo } from "shiki";
+import { Wordmark } from "@/components/Wordmark";
+import { BuildStage } from "@/components/landing/BuildStage";
+import { CanvasGallery } from "@/components/landing/CanvasGallery";
+import { FormatScroll } from "@/components/landing/FormatScroll";
+import { GuidedDemo } from "@/components/landing/GuidedDemo";
+import { Hero } from "@/components/landing/Hero";
+import { Showcase } from "@/components/landing/Showcase";
+import { TOOL_NAMES } from "@/lib/format";
+import { SITE } from "./layout";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
+
+/**
+ * Every number on this page is counted at build time from the thing it
+ * describes, not typed in. A claim that cannot go stale is worth more than one
+ * that sounds bigger.
+ */
+const GRAMMARS = bundledLanguagesInfo.length;
+const THEME_COUNT = bundledThemesInfo.length;
+const FORMATTERS = [...new Set(Object.values(TOOL_NAMES))];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <>
+      <JsonLd />
+
+      {/* The reading rule. One pixel, the only accent on the page. */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-px" aria-hidden>
+        <div className="scroll-rule h-full w-full bg-mark" />
+      </div>
+
+      <Header />
+
+      {/* --- Opening. The destination, visible before a word is read. ----- */}
+      <Hero languages={GRAMMARS} formatters={FORMATTERS.length} />
+
+      {/* --- The stage: the product building itself. ---------------------- */}
+      <BuildStage />
+
+      {/* --- Live demo, immediately after watching it get built. ---------- */}
+      <section className="mx-auto w-full max-w-[1180px] px-5 py-24 sm:px-8 lg:py-32">
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-16">
+          <div className="reveal-soft min-w-0">
+            <h2 className="font-display text-title">Now do it yourself</h2>
+            <p className="mt-5 max-w-[42ch] text-body text-graphite">
+              Four steps, each one the real operation. By the end you are holding an actual export rather than
+              having watched a tour of one.
+            </p>
+            <dl className="mt-10 grid max-w-sm grid-cols-[auto_1fr] gap-x-6 gap-y-3 border-rule border-t pt-6 text-support">
+              <Spec term="Languages">{GRAMMARS} grammars</Spec>
+              <Spec term="Themes">{THEME_COUNT}, plus your own</Spec>
+              <Spec term="Formatters">{FORMATTERS.length} real ones</Spec>
+              <Spec term="Editors">6, drawn properly</Spec>
+              <Spec term="Export">PNG, WebP, JPEG, SVG</Spec>
+            </dl>
+          </div>
+          <GuidedDemo />
+        </div>
+      </section>
+
+      {/* --- Formatting. ---------------------------------------------------- */}
+      <section className="border-rule border-t bg-ink">
+        <div className="mx-auto w-full max-w-[1180px] px-5 py-24 sm:px-8 lg:py-32">
+          <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)] lg:items-center lg:gap-16">
+            <div className="reveal-soft min-w-0">
+              <h2 className="font-display text-title">It formats before it draws</h2>
+              <p className="mt-5 max-w-[48ch] text-body text-graphite">
+                Other tools photograph whatever you paste. If it arrived minified, that is what your audience sees.
+                Codeshots reaches for the formatter the language actually uses: the real tool, compiled to
+                WebAssembly, run here.
+              </p>
+              <ul className="mt-8 flex flex-wrap gap-2">
+                {FORMATTERS.map((name) => (
+                  <li
+                    key={name}
+                    className="rounded-full border border-rule-strong px-3 py-1.5 font-mono text-[0.8125rem] text-chalk"
+                  >
+                    {name}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-6 max-w-[48ch] text-support text-graphite">
+                A language with no formatter that parses it is marked{" "}
+                <span className="font-mono text-chalk">highlight only</span> and left exactly as pasted. Guessing at
+                indentation would put something wrong in front of your readers.
+              </p>
+            </div>
+
+            <FormatScroll />
+          </div>
+        </div>
+      </section>
+
+      {/* --- Six editors. The page's one light break. --------------------- */}
+      <section className="bg-paper text-void">
+        <div className="mx-auto w-full max-w-[1180px] px-5 py-24 sm:px-8 lg:py-32">
+          <h2 className="reveal-soft max-w-[22ch] font-display text-title">
+            Six editors, and they differ where editors actually differ
+          </h2>
+          <p className="reveal-soft mt-5 max-w-[60ch] text-body text-slate">
+            Not six tab shapes. Xcode has no tab bar and no icon rail: a navigator row sits across the top of its
+            panel and a jump bar names the file. Neovim counts lines from the cursor, fills the rest of the buffer
+            with tildes and puts the mode in its statusline. Each one was checked against its own interface.
+          </p>
+
+          <div className="stagger mt-14 grid gap-x-7 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            <EditorTile id="ed-vscode" title="VS Code" note="Activity rail, EXPLORER, accent above the active tab." />
+            <EditorTile id="ed-jetbrains" title="JetBrains" note="A navigation bar, and a tree root that shows its path." />
+            <EditorTile id="ed-xcode" title="Xcode" note="No rail, no tabs. A navigator row and a jump bar." />
+            <EditorTile id="ed-zed" title="Zed" note="No rail. Plain text tabs over the file's path." />
+            <EditorTile id="ed-sublime" title="Sublime Text" note="FOLDERS, no file icons, the minimap always on." />
+            <EditorTile id="ed-neovim" title="Neovim" note="Relative numbers, tildes, a powerline statusline." />
+          </div>
+        </div>
+      </section>
+
+      {/* --- Canvases. ------------------------------------------------------ */}
+      <section className="border-rule border-y py-20 lg:py-24">
+        <div className="mx-auto mb-10 w-full max-w-[1180px] px-5 sm:px-8">
+          <h2 className="reveal-soft font-display text-title">Canvases, generated</h2>
+          <p className="reveal-soft mt-4 max-w-[56ch] text-body text-graphite">
+            Every background is vector art made in the browser, so a 6&times; export has no pixels to run out of.
+            Apple owns its wallpapers, so these are drawn from scratch in the same spirit. Bring your own if you
+            prefer; the file is read in your tab and never uploaded.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+        <CanvasGallery />
+      </section>
+
+      {/* --- Vector. -------------------------------------------------------- */}
+      <section className="mx-auto w-full max-w-[1180px] px-5 py-24 sm:px-8 lg:py-32">
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:gap-16">
+          <div className="reveal-soft min-w-0">
+            <h2 className="font-display text-title">The export is a vector</h2>
+            <p className="mt-5 text-body text-graphite">
+              There is no screenshot step anywhere in this product. The picture is built as SVG from the start, so
+              the words in it are real text: it scales to any size without softening, opens in Figma as editable
+              type, and a 6&times; PNG has no pixels to run out of.
+            </p>
+            <p className="mt-5 text-body text-graphite">
+              It is also why the preview and the download can never disagree here. They are the same file.
+            </p>
+          </div>
+
+          <div className="stagger grid min-w-0 gap-7 sm:grid-cols-2">
+            <Tile
+              id="laptop"
+              title="On a laptop"
+              body="A shell ported from devices.css, in five finishes, with a reflection under it."
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            <Tile
+              id="terminal"
+              title="Terminal panes"
+              body="Half of what developers post is output, not source. Stack a shell session under the code."
+            />
+          </div>
         </div>
-      </main>
-    </div>
+      </section>
+
+      {/* --- The objection. ------------------------------------------------- */}
+      <section className="border-rule border-t bg-ink">
+        <div className="mx-auto w-full max-w-[1180px] px-5 py-24 sm:px-8 lg:py-32">
+          <h2 className="reveal-soft max-w-[24ch] font-display text-title">
+            When you should not post an image at all
+          </h2>
+          <div className="reveal-soft mt-8 grid gap-10 lg:grid-cols-2 lg:gap-16">
+            <p className="text-body text-graphite">
+              An image of code cannot be copied, searched, translated or read aloud by a screen reader. In a README,
+              a blog post or documentation you control, a plain text code block beats anything on this page, and you
+              should use one.
+            </p>
+            <p className="text-body text-graphite">
+              Where an image genuinely is the right answer, such as a feed, a slide or a message to somebody without
+              your repo, Codeshots also gives you an embed. Same picture, but the code inside stays real text with a
+              copy button.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* --- Last action. ---------------------------------------------------- */}
+      <section className="mx-auto flex min-h-[70vh] w-full max-w-[1180px] flex-col justify-center px-5 py-24 sm:px-8">
+        <div className="reveal-soft">
+          <h2 className="max-w-[16ch] font-display text-[clamp(2.4rem,6vw,4.5rem)] leading-[0.95] tracking-[-0.04em]">
+            Paste a snippet and see.
+          </h2>
+          <p className="mt-6 max-w-[48ch] text-body text-graphite">
+            No account, no upload, nothing stored. A shared link carries the whole snippet inside itself.
+          </p>
+          <Link
+            href="/studio"
+            className="mt-10 inline-block rounded-full bg-chalk px-6 py-3.5 text-[0.9375rem] font-medium text-void transition-opacity hover:opacity-85"
+          >
+            Open the studio
+          </Link>
+        </div>
+      </section>
+
+      <Footer />
+    </>
   );
+}
+
+// ---------------------------------------------------------------------------
+
+function Header() {
+  return (
+    <header className="fixed inset-x-0 top-0 z-40 border-rule border-b bg-void/70 backdrop-blur-xl">
+      <div className="mx-auto flex w-full max-w-[1180px] items-center justify-between px-5 py-4 sm:px-8">
+        <Link href="/" aria-label="Codeshots home">
+          <Wordmark className="h-5 w-auto" tone="light" />
+        </Link>
+        <nav className="flex items-center gap-6 text-support">
+          <Link
+            href="/languages/typescript"
+            className="hidden text-graphite underline-offset-4 transition-colors hover:text-chalk sm:inline"
+          >
+            Languages
+          </Link>
+          <Link
+            href="/studio"
+            className="rounded-full border border-rule-strong px-4 py-1.5 text-chalk transition-colors hover:bg-ink"
+          >
+            Studio
+          </Link>
+        </nav>
+      </div>
+    </header>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="border-rule border-t">
+      <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-center justify-between gap-4 px-5 py-10 sm:px-8">
+        <Wordmark className="h-4 w-auto" tone="light" />
+        <p className="max-w-[58ch] text-support text-graphite">
+          Backgrounds are generated, not bundled. Fonts are open source. Your code stays in your browser.
+        </p>
+      </div>
+    </footer>
+  );
+}
+
+function Spec({ term, children }: { term: string; children: React.ReactNode }) {
+  return (
+    <>
+      <dt className="label text-graphite-soft">{term}</dt>
+      <dd className="text-chalk">{children}</dd>
+    </>
+  );
+}
+
+function EditorTile({ id, title, note }: { id: Parameters<typeof Showcase>[0]["id"]; title: string; note: string }) {
+  return (
+    <figure className="m-0 min-w-0">
+      <Showcase
+        id={id}
+        label={`${title}, as Codeshots draws it`}
+        className="overflow-hidden rounded-xl border border-rule-light"
+      />
+      <figcaption className="mt-3">
+        <h3 className="text-section font-semibold">{title}</h3>
+        <p className="mt-1 text-support text-slate">{note}</p>
+      </figcaption>
+    </figure>
+  );
+}
+
+function Tile({ id, title, body }: { id: Parameters<typeof Showcase>[0]["id"]; title: string; body: string }) {
+  return (
+    <figure className="m-0 min-w-0">
+      <Showcase id={id} label={title} className="overflow-hidden rounded-xl border border-rule bg-ink p-3" />
+      <figcaption className="mt-3">
+        <h3 className="text-section font-semibold">{title}</h3>
+        <p className="mt-1 text-support text-graphite">{body}</p>
+      </figcaption>
+    </figure>
+  );
+}
+
+function JsonLd() {
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: SITE.name,
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Any browser",
+    url: SITE.url,
+    description:
+      "Format a code snippet with its own language's formatter, set it in a real editor window, and export a vector-sharp image or a live embed.",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    featureList: [
+      `${GRAMMARS} languages`,
+      `${THEME_COUNT} editor themes plus custom themes`,
+      `${FORMATTERS.length} real code formatters`,
+      "Six editor styles",
+      "Multi-pane side-by-side layouts",
+      "Vector SVG export",
+      "Runs entirely in the browser",
+    ],
+  };
+
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
 }
