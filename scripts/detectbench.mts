@@ -33,6 +33,11 @@ const CASES: Array<[string, string, string]> = [
   ["typescript", "type alias", `type Result<T> = { ok: true; value: T } | { ok: false; error: string };\n\nexport const unwrap = <T,>(r: Result<T>): T => {\n  if (!r.ok) throw new Error(r.error);\n  return r.value;\n};`],
 
   // --- everything else, so a JavaScript fix cannot quietly cost them ------
+  // Half the Lua anybody pastes is Neovim configuration, which shares no
+  // keywords with the Lua in a textbook.
+  ["lua", "lazy.nvim spec", `return {\n  "nvim-telescope/telescope.nvim",\n  dependencies = { "nvim-lua/plenary.nvim" },\n  keys = {\n    { "<leader>ff", "<cmd>Telescope find_files<cr>", desc = "Find files" },\n  },\n}`],
+  ["lua", "neovim module", `local M = {}\n\nfunction M.setup(opts)\n  vim.keymap.set("n", "<leader>w", vim.cmd.write)\nend\n\nreturn M`],
+  ["lua", "classic", `local function sum(t)\n  local n = 0\n  for _, v in ipairs(t) do\n    n = n + v\n  end\n  return n\nend`],
   ["python", "typed def", `def backoff(attempt: int, base: float = 0.2) -> float:\n    ceiling = base * 2 ** attempt\n    return random.uniform(0, min(ceiling, 30.0))`],
   ["python", "imports", `import os\nimport sys\n\ndef main():\n    print(os.getcwd())`],
   ["go", "main", `package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("hello")\n}`],

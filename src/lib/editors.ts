@@ -40,6 +40,8 @@ export type EditorStyle = {
 
   /** Line numbers counted from the cursor, as Vim does. */
   relativeNumbers: boolean;
+  /** Draws a band across the line the cursor is on, and a block cursor on it. */
+  cursorLine: boolean;
   /** Drawn on every row past the end of the buffer. Vim's tildes. */
   filler: string | null;
   /** This editor always shows a minimap, whatever the snippet asks for. */
@@ -132,6 +134,10 @@ export type StatusContext = {
    * is false.
    */
   indent: "tab" | "space";
+  /** The file line the cursor sits on — the same one the gutter counts from. */
+  cursorLine: number;
+  /** The column it sits in — the cell the block cursor is drawn on. */
+  cursorColumn: number;
   language: string;
   file: string;
   branch: string;
@@ -152,6 +158,7 @@ const BASE = {
   tabClose: true,
   headerScale: 2.5,
   relativeNumbers: false,
+  cursorLine: false,
   filler: null,
   forcesMinimap: false,
   suppressesSidebar: false,
@@ -181,7 +188,7 @@ export const EDITOR_STYLES: EditorStyle[] = [
     label: "VS Code",
     note: "Tabs with file icons, an accent above the active one, a talkative status bar.",
     statusRight: (c) => [
-      `Ln ${c.lines}, Col 1`,
+      `Ln ${c.cursorLine}, Col ${c.cursorColumn}`,
       indentLabel(c),
       "UTF-8",
       "LF",
@@ -208,7 +215,7 @@ export const EDITOR_STYLES: EditorStyle[] = [
     // Position, line endings, encoding, indent. No language name: that is a
     // VS Code widget, and it was the last thing making the two status bars
     // read as the same row of text.
-    statusRight: (c) => [`${c.lines}:1`, "LF", "UTF-8", c.indent === "tab" ? `${c.tabSize}-wide tabs` : `${c.tabSize} spaces`],
+    statusRight: (c) => [`${c.cursorLine}:${c.cursorColumn}`, "LF", "UTF-8", c.indent === "tab" ? `${c.tabSize}-wide tabs` : `${c.tabSize} spaces`],
   },
   {
     ...BASE,
@@ -265,12 +272,15 @@ export const EDITOR_STYLES: EditorStyle[] = [
     treeRoot: "caps",
     headerScale: 2.3,
     forcesMinimap: true,
-    statusRight: (c) => [`Line ${c.lines}, Column 1`, indentLabel(c), c.language],
+    statusRight: (c) => [`Line ${c.cursorLine}, Column ${c.cursorColumn}`, indentLabel(c), c.language],
   },
   {
     ...BASE,
     id: "neovim",
     label: "Neovim",
+    // A real Neovim window almost always shows both: a band across the line
+    // the cursor is on, and the block cursor itself.
+    cursorLine: true,
     note: "A powerline statusline with the mode in it, relative numbers, tildes past the buffer.",
     header: "none",
     headerScale: 0,
@@ -289,7 +299,7 @@ export const EDITOR_STYLES: EditorStyle[] = [
     status: "powerline",
     commandLine: true,
     statusDiagnosticsLeft: false,
-    statusRight: (c) => [c.language, "utf-8[unix]", `${c.lines}:1`, "100%"],
+    statusRight: (c) => [c.language, "utf-8[unix]", `${c.cursorLine}:${c.cursorColumn}`, "100%"],
   },
 ];
 

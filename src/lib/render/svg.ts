@@ -24,6 +24,9 @@ import {
   codePadX,
   measure,
   reflectionDepth,
+  columnsOf,
+  cursorColumn,
+  cursorRow,
 } from "./layout";
 
 /** The gap between the shell and its mirrored image, in px. */
@@ -845,6 +848,29 @@ function codeBody(group: GroupBox, snippet: Snippet, m: Metrics, p: ChromePalett
     `<rect x="${n(box.x)}" y="${n(bodyTop)}" width="${n(box.w)}" height="${n(bodyH)}" fill="${p.editorBg}"/>`,
   );
 
+  /*
+   * The cursorline, and the block cursor sitting on it.
+   *
+   * Both are on in a default Neovim and in very nearly every screenshot of
+   * one, so a Vim window without them reads as a picture of an editor rather
+   * than a picture of Vim. The band is drawn before the text and the block
+   * after it, so the band sits behind the code and the cursor sits on top.
+   *
+   * The block goes just past the last character of the line. A real block
+   * cursor sits *on* a character and inverts it, which would mean re-drawing
+   * that one glyph in the background colour — a lot of machinery for a detail
+   * that reads the same, and one that would obscure code if it got it wrong.
+   */
+  const style0 = editorStyle(snippet.editor);
+  const cursor = style0.cursorLine && group.pane.kind !== "terminal" ? cursorRow(lines) : -1;
+  if (cursor >= 0 && lines[cursor]) {
+    out.push(
+      `<rect x="${n(box.x)}" y="${n(top + cursor * m.lineHeight - m.lineHeight * 0.18)}" width="${n(
+        box.w - group.minimapW,
+      )}" height="${n(m.lineHeight)}" fill="${p.lineNumberActiveFg}" fill-opacity="0.07"/>`,
+    );
+  }
+
   // Mark bands first, so text sits over them.
   lines.forEach((line, i) => {
     if (!line.mark) return;
@@ -881,22 +907,16 @@ function codeBody(group: GroupBox, snippet: Snippet, m: Metrics, p: ChromePalett
   const style = editorStyle(snippet.editor);
   if (snippet.lineNumbers && group.pane.kind !== "terminal") {
     const numX = box.x + group.gutterW - fs * 0.95;
-    // The focused line is the cursor; failing that, the middle of the buffer.
-    const cursorRow = Math.max(
-      0,
-      lines.findIndex((l) => l.mark === "focus") >= 0
-        ? lines.findIndex((l) => l.mark === "focus")
-        : Math.floor(lines.length / 2),
-    );
+    const cursor = cursorRow(lines);
 
     lines.forEach((line, i) => {
       if (line.number === null) return;
       const y = top + i * m.lineHeight + m.baseline;
-      const onCursor = style.relativeNumbers && i === cursorRow;
+      const onCursor = style.relativeNumbers && i === cursor;
       const label = style.relativeNumbers
         ? onCursor
           ? String(line.number)
-          : String(Math.abs(i - cursorRow))
+          : String(Math.abs(i - cursor))
         : String(line.number);
 
       out.push(
@@ -953,6 +973,18 @@ function codeBody(group: GroupBox, snippet: Snippet, m: Metrics, p: ChromePalett
 
     out.push(`<text y="${n(y)}"${dim} xml:space="preserve">${spans}</text>`);
   });
+
+  // The block cursor, over the text, one character past the end of its line.
+  if (cursor >= 0 && lines[cursor]) {
+    const row = lines[cursor];
+    const last = row.pieces[row.pieces.length - 1];
+    const col = last ? last.col + columnsOf(last.text, snippet.tabSize, last.col) : 0;
+    out.push(
+      `<rect x="${n(group.codeX + col * m.advance)}" y="${n(
+        top + cursor * m.lineHeight - m.lineHeight * 0.1,
+      )}" width="${n(m.advance)}" height="${n(m.lineHeight * 0.86)}" fill="${p.lineNumberActiveFg}" fill-opacity="0.75"/>`,
+    );
+  }
 
   if (group.minimapW > 0) out.push(minimap(group, snippet, m, p));
   if (group.captionH > 0) out.push(caption(group, snippet, p));
@@ -1042,8 +1074,15 @@ function statusBar(snippet: Snippet, m: Metrics, p: ChromePalette): string {
   const pane = snippet.panes[0];
   const lineCount = pane ? pane.code.split("\n").length : 0;
 
+  // The same row the gutter puts the cursor on. Reporting the line count here
+  // instead is what had a Vim window showing the cursor on 9 and saying 16:1.
+  const firstLines = m.groups[0]?.lines ?? [];
+  const cursorLine = firstLines.length ? (firstLines[cursorRow(firstLines)]?.number ?? lineCount) : lineCount;
+
   const ctx = {
     lines: lineCount,
+    cursorLine,
+    cursorColumn: firstLines.length ? cursorColumn(firstLines, snippet.tabSize) : 1,
     tabSize: snippet.tabSize,
     indent: indentStyleOf(pane?.code ?? "", pane?.lang ?? "text"),
     language: languageLabel(pane?.lang ?? "text"),

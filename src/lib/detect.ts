@@ -168,7 +168,42 @@ const CANDIDATES: Candidate[] = [
   { lang: "haskell", strong: [s(/^\s*\w+\s*::\s*.+->/m, 14), s(/^\s*module\s+[\w.]+\s+where/m, 18)], weak: [k(/\bdo\s*$/m, 3), k(/<\$>|<\*>|>>=/, 8), k(/\bwhere\b/, 4), k(/^\s*import\s+(qualified\s+)?Data\./m, 8)] },
   { lang: "scala", strong: [s(/\bobject\s+\w+\s+extends\s+App\b/, 16), s(/\bdef\s+\w+\s*(\[[^\]]*\])?\s*\(/, 5), s(/\bcase\s+class\b/, 14)], weak: [k(/\bval\s+\w+\s*(:\s*[\w[\]]+)?\s*=/, 4), k(/=>/, 2), k(/\btrait\s+\w+/, 7), k(/\bimplicit\b/, 8)] },
   { lang: "clojure", strong: [s(/\(defn\s+/, 20), s(/\(ns\s+[\w.]+/, 18), s(/#\(/, 8)], weak: [k(/\(let\s*\[/, 10), k(/\(def\s+/, 8), k(/:\w+\s/, 2)] },
-  { lang: "lua", strong: [s(/\blocal\s+function\s+/, 16), s(/\blocal\s+\w+\s*=/, 8)], weak: [k(/\bthen\b/, 6), k(/\belseif\b/, 8), k(/\bnil\b/, 3), k(/\bend\b/, 2), k(/\.\.\s/, 3)] },
+  {
+    lang: "lua",
+    /*
+     * Half the Lua anybody pastes is Neovim configuration, and a plugin spec
+     * contains none of the keywords this used to look for. A lazy.nvim block
+     * is a table literal — no `local`, no `then`, no `end` — so it scored on
+     * nothing and came back as SCSS, which is what a page of braces and
+     * quoted strings looks like to a rule set that has run out of ideas.
+     *
+     * These are the marks that cannot be anything else: the `vim` API, a
+     * `<leader>` mapping, a `<cmd>…<cr>` right-hand side, and a plugin named
+     * `author/thing.nvim`.
+     */
+    strong: [
+      s(/\bvim\.(keymap|opt|api|fn|cmd|g|b|wo|bo|loop|lsp|diagnostic|schedule|notify)\b/, 24),
+      s(/<leader>/, 18),
+      s(/<cmd>[\s\S]{0,80}?<cr>/i, 20),
+      s(/["'][\w.-]+\/[\w.-]*\.nvim["']/, 20),
+      s(/\blocal\s+function\s+/, 16),
+      s(/^\s*--\[\[/m, 14),
+      s(/\blocal\s+\w+\s*=/, 8),
+      s(/\brequire\(["'][\w.]+["']\)\s*$/m, 6),
+    ],
+    weak: [
+      k(/\belseif\b/, 8),
+      k(/\b(ipairs|pairs|setmetatable|tostring|tonumber)\s*\(/, 8),
+      k(/\bdependencies\s*=\s*\{/, 8),
+      k(/\bthen\b/, 6),
+      k(/\b(desc|opts|config|keys|event|cmd)\s*=\s*[{"']/, 6),
+      k(/^\s*\w+\s*=\s*\{/m, 4),
+      k(/\bnil\b/, 3),
+      k(/\.\.\s/, 3),
+      k(/^\s*--[^[-]/m, 3),
+      k(/\bend\b/, 2),
+    ],
+  },
   { lang: "zig", strong: [s(/\bconst\s+std\s*=\s*@import\("std"\)/, 25), s(/\bpub\s+fn\s+\w+\s*\(/, 12), s(/\btry\s+\w/, 6)], weak: [k(/\ballocator\b/, 5), k(/!void\b/, 10), k(/\bcomptime\b/, 12)] },
   { lang: "dart", strong: [s(/\bWidget\s+build\s*\(\s*BuildContext/, 25), s(/\bimport\s+'package:/, 18)], weak: [k(/\bfinal\s+\w+\s*=/, 4), k(/\b@override\b/, 6), k(/\bVoid[Cc]allback\b/, 6), k(/\basync\s*\{/, 2)] },
   { lang: "solidity", strong: [s(/\bpragma\s+solidity\b/, 25), s(/\bcontract\s+\w+(\s+is\s+[\w,\s]+)?\s*\{/, 20)], weak: [k(/\bmsg\.sender\b/, 12), k(/\bfunction\s+\w+\s*\([^)]*\)\s+(public|external|internal|private)/, 12), k(/\buint256\b/, 8), k(/\bmapping\s*\(/, 10)] },

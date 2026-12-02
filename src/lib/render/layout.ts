@@ -189,6 +189,35 @@ export function effectiveWrap(pane: Pane, snippet: Snippet, paneCount: number): 
   return Math.max(32, Math.min(pane.wrapAt, Math.floor(80 / paneCount)));
 }
 
+/**
+ * Which rendered row the cursor is on.
+ *
+ * One answer, used by everything that draws a cursor. The gutter's relative
+ * numbers counted from here already; the statusline was reporting the line
+ * *count* instead, so a Vim window showed the cursor on line 9 and said 16:1
+ * underneath it. Those are the two places a Vim user looks first.
+ *
+ * A focused line is the cursor. Failing that, the middle of the buffer, which
+ * is the least surprising place for it to be in a picture of a file.
+ */
+export function cursorRow(lines: RenderLine[]): number {
+  const focused = lines.findIndex((l) => l.mark === "focus");
+  return Math.max(0, focused >= 0 ? focused : Math.floor(lines.length / 2));
+}
+
+/**
+ * Which column the cursor sits in, one past the end of its line.
+ *
+ * The same place the block cursor is drawn, so the statusline's `6:38` names
+ * the cell the block is actually on rather than column one — which is the
+ * mismatch this pair of numbers exists to avoid.
+ */
+export function cursorColumn(lines: RenderLine[], tabSize: number): number {
+  const row = lines[cursorRow(lines)];
+  const last = row?.pieces[row.pieces.length - 1];
+  return last ? last.col + columnsOf(last.text, tabSize, last.col) + 1 : 1;
+}
+
 export function buildLines(tokenLines: ThemedToken[][], pane: Pane, snippet: Snippet): RenderLine[] {
   // Bounded by the code actually in front of us, so a mark left over from
   // longer code cannot dim every line of shorter code.
