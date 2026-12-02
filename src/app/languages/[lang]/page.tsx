@@ -9,6 +9,14 @@ import { SAMPLES, SAMPLE_LANGUAGES } from "@/lib/samples";
 import { THEMES } from "@/lib/themes";
 import { SITE } from "../../layout";
 
+/*
+ * The listed languages are the only pages that exist.
+ *
+ * There is no `dynamicParams = false` here: Cache Components rejects that
+ * config, and a static export already implies it — a build with nobody at
+ * home cannot render a page for a language nobody listed, so an unlisted one
+ * is simply a 404.
+ */
 export function generateStaticParams() {
   return SAMPLE_LANGUAGES.map((lang) => ({ lang }));
 }

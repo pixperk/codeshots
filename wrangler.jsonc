@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+
+  // A static site on Workers: no server code, just the built files.
+  //
+  // There is no `main` here on purpose. Nothing in this product needs a
+  // server — highlighting, formatting and rendering all happen in the
+  // browser, and a share link carries the whole snippet inside itself — so
+  // the Worker is pure assets and Cloudflare serves them from the edge.
+  "name": "codeshots",
+  "compatibility_date": "2026-12-02",
+
+  "assets": {
+    // `next build` writes here because of `output: "export"`.
+    "directory": "./out",
+
+    // Serve /studio for /studio.html and strip the extension from links, which
+    // is what Next's own export expects.
+    "html_handling": "auto-trailing-slash",
+
+    // An unknown path is a 404 page, not a rewrite to the index: every real
+    // route is prerendered, so anything else genuinely does not exist.
+    "not_found_handling": "404-page"
+  }
+}

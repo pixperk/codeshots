@@ -1,0 +1,38 @@
+# Headers for the deployed site.
+#
+# These used to live in `next.config.ts`. A static export has no server to run
+# `headers()` on, so Cloudflare applies them instead: it reads this file from
+# the deployed assets and sets the rules one layer out. Same rules, no origin.
+#
+# Two things about how Cloudflare reads this file shape it:
+#
+#  1. A request that matches several blocks inherits ALL of their headers, and
+#     a header set twice is joined with a comma. So blocks cannot override each
+#     other by being more specific — a narrower block has to detach first.
+#  2. `!` removes only what blocks ABOVE it have added. So the broad rule goes
+#     first and the exceptions follow, never the other way round.
+
+# Everything, unless a block below takes it back.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+
+# The embed is the one route meant to be put in an iframe, so it gives the
+# refusal back. It has to sit below `/*` for the detach to reach it, and the
+# header is dropped rather than re-set — `X-Frame-Options: ALLOWALL` is not a
+# real value, and leaving the header off is what permits framing.
+/embed
+  ! X-Frame-Options
+
+# The formatter binaries never change for a given release, and are fetched
+# only when somebody formats that language.
+/wasm/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Next fingerprints everything under /_next/static, so it can be held forever.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node scripts/copy-wasm.mjs && next dev",
     "build": "node scripts/copy-wasm.mjs && next build",
-    "start": "next start",
+    "start": "tsx scripts/serve-out.mts",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "copy-wasm": "node scripts/copy-wasm.mjs",
@@ -17,7 +17,10 @@
     "audit": "tsx scripts/audit.mts",
     "drive": "tsx scripts/drive.mts",
     "listbox": "tsx scripts/listbox.mts",
-    "studioshots": "tsx scripts/studioshots.mts"
+    "studioshots": "tsx scripts/studioshots.mts",
+    "preview": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "serve": "tsx scripts/serve-out.mts"
   },
   "dependencies": {
     "@fontsource/azeret-mono": "^5.3.0",
@@ -59,6 +62,7 @@
     "playwright": "^1.65.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.169.1"
   }
 }
