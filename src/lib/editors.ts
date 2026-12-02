@@ -122,10 +122,25 @@ export type EditorStyle = {
 export type StatusContext = {
   lines: number;
   tabSize: number;
+  /**
+   * How the code in the window is actually indented.
+   *
+   * Separate from `tabSize` because they answer different questions: the width
+   * one level is drawn at, and whether a level is a tab character or that many
+   * spaces. A Go file is indented with tabs shown two wide, and a status bar
+   * that reads "Spaces: 2" over it is stating the one thing `gofmt` guarantees
+   * is false.
+   */
+  indent: "tab" | "space";
   language: string;
   file: string;
   branch: string;
 };
+
+/** The status bar's own words for how the file is indented. */
+export function indentLabel(c: StatusContext): string {
+  return c.indent === "tab" ? `Tab Size: ${c.tabSize}` : `Spaces: ${c.tabSize}`;
+}
 
 const BASE = {
   header: "tabs" as HeaderKind,
@@ -167,7 +182,7 @@ export const EDITOR_STYLES: EditorStyle[] = [
     note: "Tabs with file icons, an accent above the active one, a talkative status bar.",
     statusRight: (c) => [
       `Ln ${c.lines}, Col 1`,
-      c.tabSize === 1 ? "Tab" : `Spaces: ${c.tabSize}`,
+      indentLabel(c),
       "UTF-8",
       "LF",
       c.language,
@@ -193,7 +208,7 @@ export const EDITOR_STYLES: EditorStyle[] = [
     // Position, line endings, encoding, indent. No language name: that is a
     // VS Code widget, and it was the last thing making the two status bars
     // read as the same row of text.
-    statusRight: (c) => [`${c.lines}:1`, "LF", "UTF-8", `${c.tabSize} spaces`],
+    statusRight: (c) => [`${c.lines}:1`, "LF", "UTF-8", c.indent === "tab" ? `${c.tabSize}-wide tabs` : `${c.tabSize} spaces`],
   },
   {
     ...BASE,
@@ -250,7 +265,7 @@ export const EDITOR_STYLES: EditorStyle[] = [
     treeRoot: "caps",
     headerScale: 2.3,
     forcesMinimap: true,
-    statusRight: (c) => [`Line ${c.lines}, Column 1`, `Spaces: ${c.tabSize}`, c.language],
+    statusRight: (c) => [`Line ${c.lines}, Column 1`, indentLabel(c), c.language],
   },
   {
     ...BASE,

@@ -1,4 +1,5 @@
 import { DEFAULT_BACKGROUND } from "./backgrounds";
+import { defaultFilename, extensionFor } from "./languages";
 import { DEFAULT_FONT_ID } from "./fonts";
 import type { EditorStyleId } from "./editors";
 import type { DeviceId, ShellId } from "./frames";
@@ -162,6 +163,25 @@ export const SAMPLE_CODE = `export async function retry<T>(
 // page a different page, which a prerender quite reasonably refuses to do.
 let paneSeq = 0;
 
+/**
+ * Where a line wraps unless somebody says otherwise.
+ *
+ * It used to be "never", which is only the right answer for code that happens
+ * to be narrow. One ordinary `fetch(...)` call with a template literal and a
+ * headers object is 190 characters, and unwrapped that is a 2,000px picture
+ * with text too small to read — the exact image nobody wants to post. Eighty
+ * is the width the surrounding culture already agreed on, from punched cards
+ * through to every linter's default, so it is also the width most code is
+ * already written to.
+ *
+ * Zero still means "do not wrap", and a shared link that predates this carries
+ * no wrap setting, so it keeps rendering exactly as it was made.
+ */
+export const DEFAULT_WRAP = 80;
+
+/** Columns a phone wraps at. See `forDevice` for why it is not wider. */
+const PHONE_WRAP = 36;
+
 export function newPane(partial: Partial<Pane> = {}): Pane {
   paneSeq += 1;
   return {
@@ -173,7 +193,7 @@ export function newPane(partial: Partial<Pane> = {}): Pane {
     ghostTabs: [],
     marks: {},
     startLine: 1,
-    wrapAt: 0,
+    wrapAt: DEFAULT_WRAP,
     caption: "",
     ...partial,
   };
@@ -190,7 +210,7 @@ export const DEFAULT_SNIPPET: Snippet = {
       ghostTabs: ["client.ts", "index.ts"],
       marks: {},
       startLine: 1,
-      wrapAt: 0,
+      wrapAt: DEFAULT_WRAP,
       caption: "",
     },
   ],
@@ -262,7 +282,30 @@ export function forDevice(snippet: Snippet): Snippet {
     activityBar: false,
     minimap: false,
     breadcrumbs: false,
+    // A desktop status bar does not go on a phone. It is a single row of eight
+    // separate readings sized for a thousand-point window, and at phone width
+    // the right-hand half is cut off mid-word and the rest of it lands on top
+    // of the home indicator. Nothing is lost by dropping it: every reading in
+    // it is about an editing session, and this is a picture of a file.
+    statusBar: false,
     split: "none",
+    /*
+     * Bigger type on a phone, and fewer columns to go with it.
+     *
+     * These are one change, not two. A phone screen is a fixed shape, so the
+     * only thing that decides how much of it the code covers is how many
+     * columns wide the code is: raising the point size on its own grows the
+     * screen by exactly as much and leaves the picture identical. Dropping
+     * from forty-six columns to thirty-six takes the code from filling about
+     * two thirds of the screen to filling four fifths, and raising the point
+     * size by a fifth puts the screen back to the size it was — so the phone
+     * is the same phone, with larger, more legible text in it.
+     *
+     * It is also what a phone actually does. No editor on a 390-point screen
+     * shows forty-six columns of eleven-point type; it shows about thirty-six
+     * of something you can read at arm's length.
+     */
+    fontSize: Math.min(28, Math.max(16, Math.round(snippet.fontSize * 1.2))),
     panes: snippet.panes.slice(0, 1).map((pane) => ({
       ...pane,
       // One file, named once. A row of background tabs with close crosses and
@@ -271,9 +314,64 @@ export function forDevice(snippet: Snippet): Snippet {
       ghostTabs: [],
       // Long lines are wrapped rather than allowed to widen the screen: a
       // phone that grows sideways to fit a line of code is not a phone.
-      wrapAt: pane.wrapAt > 0 ? Math.min(pane.wrapAt, 46) : 46,
+      wrapAt: pane.wrapAt > 0 ? Math.min(pane.wrapAt, PHONE_WRAP) : PHONE_WRAP,
     })),
   };
+}
+
+/**
+ * The panes `forDevice` would leave behind, so the editor can say so.
+ *
+ * Dropping them is right — there is no honest way to show two files side by
+ * side on a phone — but doing it silently is not. The pane stays in the
+ * document and comes back the moment the device does, so this reports what is
+ * hidden rather than what was destroyed.
+ */
+/**
+ * A pane moved to another language, names and all.
+ *
+ * Changing the language used to leave `retry.ts` on screen with a TypeScript
+ * icon beside it and `client.ts, index.ts` behind it, while the code in the
+ * window was Go — three statements about the file, two of them now false. The
+ * language is the only one of them anybody set deliberately, so it is the one
+ * the others follow.
+ *
+ * The rule is the stem stays and the extension changes: `retry.ts` becomes
+ * `retry.go`. An earlier attempt only renamed a file still carrying the name
+ * the product had given it, which sounds more careful and is useless in
+ * practice — the sample everybody starts from is called `retry.ts`, a name
+ * nobody typed and that test could not tell from one somebody had. Keeping the
+ * stem respects the part of the name a person actually chooses while letting
+ * the part that is a fact about the file stay true.
+ *
+ * A name with no extension at all is left exactly as it is: `Dockerfile` and
+ * `Makefile` are whole names, not stems waiting for a suffix.
+ */
+export function forLanguage(pane: Pane, lang: string): Partial<Pane> {
+  const ext = extensionFor(lang);
+  const patch: Partial<Pane> = { lang, title: retitle(pane.title, ext, lang) };
+  if (pane.ghostTabs.length) {
+    patch.ghostTabs = pane.ghostTabs.map((t) => retitle(t, ext, lang));
+  }
+  return patch;
+}
+
+function retitle(name: string, ext: string, lang: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return defaultFilename(lang);
+
+  const dot = trimmed.lastIndexOf(".");
+  // No extension to swap. `Dockerfile` is the file's whole name.
+  if (dot <= 0) return trimmed;
+  // The language's own first choice already has no extension, so a name with
+  // one cannot be carried across to it.
+  if (!ext || ext === "Dockerfile") return defaultFilename(lang);
+  return `${trimmed.slice(0, dot)}.${ext}`;
+}
+
+export function panesHiddenBy(snippet: Snippet): Pane[] {
+  const kept = forDevice(snippet).panes;
+  return snippet.panes.filter((p) => !kept.some((k) => k.id === p.id));
 }
 
 export const FRAME_RATIOS: Record<Exclude<Frame, "auto">, number> = {

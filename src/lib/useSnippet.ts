@@ -31,6 +31,8 @@ export function useSnippet() {
   const future = useRef<Snippet[]>([]);
   // Typing should undo in words, not keystrokes; other edits undo one at a time.
   const lastPush = useRef(0);
+  /** What the last committed change was, so only like joins like. */
+  const lastKind = useRef<false | string>(false);
 
   // --- Load ----------------------------------------------------------------
   useEffect(() => {
@@ -103,15 +105,33 @@ export function useSnippet() {
 
   const bump = useCallback(() => forceHistory((v) => v + 1), []);
 
+  /**
+   * Fold this change into the previous history entry, or start a new one.
+   *
+   * Coalescing used to be decided on time alone: anything marked coalescable
+   * within 700ms of the last change joined it. That is right for the case it
+   * was written for — a run of keystrokes should undo as one edit, not forty —
+   * but it says nothing about *what* changed, so a theme picked just before
+   * typing resumed got swallowed into the same entry as the typing. One undo
+   * then took back an edit and a theme together, which is not a thing the
+   * person ever did, and the rail was left showing the filter for a theme that
+   * was no longer applied.
+   *
+   * So a change now also has to be the *same kind* of change to join the one
+   * before it. Keystrokes in one pane share a kind and still collapse; a theme
+   * and a keystroke never do, however close together they land.
+   */
   const commit = useCallback(
-    (next: (current: Snippet) => Snippet, coalesce = false) => {
+    (next: (current: Snippet) => Snippet, coalesce: false | string = false) => {
       setSnippet((current) => {
         const now = Date.now();
-        if (!(coalesce && now - lastPush.current < 700)) {
+        const sameKind = coalesce !== false && coalesce === lastKind.current;
+        if (!(sameKind && now - lastPush.current < 700)) {
           past.current = [...past.current.slice(-HISTORY_LIMIT), current];
           future.current = [];
         }
         lastPush.current = now;
+        lastKind.current = coalesce;
         return next(current);
       });
       setDirty(true);
@@ -122,19 +142,25 @@ export function useSnippet() {
 
   const update = useCallback(
     (patch: Partial<Snippet>, options?: { coalesce?: boolean }) => {
-      commit((current) => ({ ...current, ...patch }), options?.coalesce);
+      // Dragging one slider is one change; dragging two is two. The keys of
+      // the patch name the kind, so a run of `padding` updates collapses and a
+      // `padding` followed by a `theme` does not.
+      const kind = options?.coalesce ? `snippet:${Object.keys(patch).sort().join(",")}` : false;
+      commit((current) => ({ ...current, ...patch }), kind);
     },
     [commit],
   );
 
   const updatePane = useCallback(
     (paneId: string, patch: Partial<Pane>, options?: { coalesce?: boolean }) => {
+      const wants = options?.coalesce ?? "code" in patch;
+      const kind = wants ? `pane:${paneId}:${Object.keys(patch).sort().join(",")}` : false;
       commit(
         (current) => ({
           ...current,
           panes: current.panes.map((p) => (p.id === paneId ? { ...p, ...patch } : p)),
         }),
-        options?.coalesce ?? "code" in patch,
+        kind,
       );
     },
     [commit],

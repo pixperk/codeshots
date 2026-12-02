@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type CanvasState, SnippetCanvas } from "@/components/SnippetCanvas";
 import { Wordmark } from "@/components/Wordmark";
 import { detectLanguage } from "@/lib/detect";
 import { formatCode, formatterFor, toolNameFor } from "@/lib/format";
-import { defaultFilename } from "@/lib/languages";
+import { languageLabel } from "@/lib/languages";
 import { compose } from "@/lib/render/compose";
 import { copyImageToClipboard, copyText, downloadBlob, exportSnippet } from "@/lib/render/export";
-import { type Pane, type Snippet } from "@/lib/snippet";
+import { type Pane, forLanguage, panesHiddenBy } from "@/lib/snippet";
 import { embedSnippetHtml, encodeSnippet, fits, studioUrl } from "@/lib/state";
 import { isCustomTheme } from "@/lib/themes";
 import { useSnippet } from "@/lib/useSnippet";
@@ -18,6 +18,74 @@ import { Rail } from "./Rail";
 
 type Note = { id: number; text: string; tone: "ok" | "warn" } | null;
 
+type ExportFormat = "png" | "jpeg" | "webp" | "svg";
+const EXPORT_FORMATS: ExportFormat[] = ["png", "jpeg", "webp", "svg"];
+const SCALES = [1, 2, 3, 4, 6];
+
+
+/**
+ * The export settings outlive the tab.
+ *
+ * They are not part of the snippet — they describe how to write the file out,
+ * not what the picture is, so they have no business in a share link — but they
+ * are still a decision somebody made, and a tool that forgets it on every
+ * reload makes them make it again every time. Anyone exporting SVG is
+ * exporting SVG repeatedly; that is rather the point of choosing it.
+ *
+ * Read through `useSyncExternalStore` rather than in an effect, because this
+ * page is prerendered: an effect would render PNG, then correct itself to SVG
+ * a frame later, which is both a visible flicker and a hydration mismatch.
+ * `getServerSnapshot` gives the build the default, the browser gets the stored
+ * value on its first client render, and React is told how the two differ.
+ */
+const EXPORT_KEY = "codeshots:export";
+
+const listeners = new Set<() => void>();
+
+function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+function readSettings(): Record<string, unknown> {
+  try {
+    return JSON.parse(window.localStorage.getItem(EXPORT_KEY) ?? "{}") as Record<string, unknown>;
+  } catch {
+    // A corrupt or blocked store is not worth a broken editor.
+    return {};
+  }
+}
+
+/** Cached so `getSnapshot` returns the same object until something writes. */
+let cache: Record<string, unknown> | null = null;
+
+function snapshot(): Record<string, unknown> {
+  if (cache === null) cache = readSettings();
+  return cache;
+}
+
+function writeSetting(key: string, value: unknown) {
+  cache = { ...snapshot(), [key]: value };
+  try {
+    window.localStorage.setItem(EXPORT_KEY, JSON.stringify(cache));
+  } catch {
+    // Private browsing, a full quota: the export still works either way.
+  }
+  for (const fn of listeners) fn();
+}
+
+const EMPTY: Record<string, unknown> = {};
+
+function useExportSetting<T extends string | number>(
+  key: string,
+  fallback: T,
+  allowed: readonly T[],
+): [T, (v: T) => void] {
+  const stored = useSyncExternalStore(subscribe, snapshot, () => EMPTY)[key];
+  const value = allowed.includes(stored as T) ? (stored as T) : fallback;
+  return [value, (v: T) => writeSetting(key, v)];
+}
+
 export function Studio() {
   const s = useSnippet();
   const { snippet, update, updatePane, addPane, removePane, undo, redo, reset, hydrated, canUndo, canRedo } = s;
@@ -25,8 +93,8 @@ export function Studio() {
   const [canvas, setCanvas] = useState<CanvasState>({ metrics: null, error: null, loading: true });
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [scale, setScale] = useState(2);
-  const [format, setFormat] = useState<"png" | "jpeg" | "webp" | "svg">("png");
+  const [format, setFormat] = useExportSetting("format", "png", EXPORT_FORMATS);
+  const [scale, setScale] = useExportSetting("scale", 2, SCALES);
   const [activePaneId, setActivePaneId] = useState<string>(snippet.panes[0]?.id ?? "p0");
   const [railOpen, setRailOpen] = useState(false);
 
@@ -38,9 +106,36 @@ export function Studio() {
 
   useEffect(() => {
     if (!note) return;
-    const t = setTimeout(() => setNote((n) => (n?.id === note.id ? null : n)), 4600);
+    // Long enough to read a sentence, short enough not to sit in the picture.
+    // It was four and a half seconds, which is most of the time anybody spends
+    // judging the change they just made, and all of a short recording.
+    const t = setTimeout(() => setNote((n) => (n?.id === note.id ? null : n)), note.tone === "warn" ? 4000 : 2400);
     return () => clearTimeout(t);
   }, [note]);
+
+  /**
+   * Say so when the device is hiding a file.
+   *
+   * A phone screen cannot honestly show two files side by side, so the
+   * renderer shows the first and leaves the rest out. That is the right call
+   * and the wrong silence: the pane is still listed in the rail, still has a
+   * name and code in it, and simply does not appear, which looks like the
+   * export dropped it. Nothing is lost — switch the device back and both files
+   * return — so this reports what is hidden rather than apologising for it.
+   */
+  const hidden = panesHiddenBy(snippet);
+  const hiddenNames = hidden.map((p) => p.title).join(", ");
+  const toldAbout = useRef("");
+  useEffect(() => {
+    if (toldAbout.current === hiddenNames) return;
+    toldAbout.current = hiddenNames;
+    if (!hiddenNames) return;
+    say(
+      hidden.length === 1
+        ? `A phone shows one file, so ${hiddenNames} is hidden. It comes back with the device.`
+        : `A phone shows one file, so ${hiddenNames} are hidden. They come back with the device.`,
+    );
+  }, [hiddenNames, hidden.length, say]);
 
   // Keep the rail pointed at a pane that still exists.
   useEffect(() => {
@@ -57,6 +152,11 @@ export function Studio() {
    * moment where guessing the language is welcome rather than presumptuous, so
    * it happens there and nowhere else — a guess that overrides a deliberate
    * choice mid-edit is worse than no guess at all.
+   *
+   * It has to be wired to every box the code can be pasted into. It once hung
+   * off the canvas alone, so pasting Go into the editor underneath left the
+   * language on TypeScript, and the first thing anybody did after pasting —
+   * press Format — failed with a parse error about their own correct code.
    */
   const onPaste = useCallback(
     (text: string, paneId: string) => {
@@ -66,22 +166,103 @@ export function Studio() {
       const d = detectLanguage(text);
       if (d.confidence < 0.45 || d.lang === pane.lang) return;
 
-      const patch: Partial<Pane> = { lang: d.lang };
-      if (!pane.title || pane.title === defaultFilename(pane.lang)) patch.title = defaultFilename(d.lang);
-      updatePane(paneId, patch);
+      updatePane(paneId, forLanguage(pane, d.lang));
 
       const tool = toolNameFor(d.lang);
-      say(tool ? `Detected ${d.lang}. Press ⌘⇧F to run ${tool}.` : `Detected ${d.lang}.`);
+      say(tool ? `Detected ${languageLabel(d.lang)}. Press ⌘⇧F to run ${tool}.` : `Detected ${languageLabel(d.lang)}.`);
     },
     [snippet.panes, updatePane, say],
   );
 
+  /** One paste handler, for every textarea the code can arrive in. */
+  const pasteHandler = useCallback(
+    (e: React.ClipboardEvent, paneId: string) => {
+      const target = e.target;
+      if (!(target instanceof HTMLTextAreaElement)) return;
+      const text = e.clipboardData.getData("text/plain");
+      const selected = target.selectionEnd - target.selectionStart;
+      const replacedAll = target.value.length === 0 || selected >= target.value.length - 1;
+      if (!replacedAll) return;
+      // Let React apply the paste before the language changes under it.
+      queueMicrotask(() => onPaste(text, paneId));
+    },
+    [onPaste],
+  );
+
   // --- Formatting ----------------------------------------------------------
+
+  /**
+   * Format a pane as a given language, moving the pane to it if need be.
+   *
+   * Used both for the ordinary path and for the second attempt after the first
+   * language failed to parse. When it is a second attempt it says so, because
+   * silently changing the language on somebody and then reprinting their file
+   * is two surprises at once.
+   */
+  const formatAs = useCallback(
+    async (pane: Pane, lang: string, corrected: boolean) => {
+      setBusy("Formatting");
+      const result = await formatCode(pane.code, lang, { indent: snippet.tabSize });
+      setBusy(null);
+
+      if (!result.ok) {
+        say(
+          result.reason === "unsupported"
+            ? `No formatter parses ${languageLabel(lang)}.`
+            : `${result.tool} could not parse this: ${result.message}`,
+          "warn",
+        );
+        return;
+      }
+
+      const patch: Partial<Pane> = { ...forLanguage(pane, lang) };
+      if (result.changed) patch.code = result.code;
+      updatePane(pane.id, patch, { coalesce: false });
+
+      const was = languageLabel(pane.lang);
+      const now = languageLabel(lang);
+      if (corrected) {
+        say(
+          result.changed
+            ? `That is ${now}, not ${was}. Switched, and reprinted with ${result.tool}.`
+            : `That is ${now}, not ${was}. Switched. ${result.tool} found nothing to change.`,
+        );
+      } else if (result.changed) {
+        say(`Reprinted with ${result.tool}.`);
+      } else {
+        say(`${result.tool} found nothing to change. It was already clean.`);
+      }
+    },
+    [snippet.tabSize, updatePane, say],
+  );
+
   const runFormat = useCallback(async () => {
     const pane = activePane;
     if (!pane) return;
+
+    /**
+     * What the code in front of us looks like, when the language on file
+     * cannot account for it.
+     *
+     * Detection on paste catches most of this, but not all: code can arrive by
+     * typing, by a share link, or in a paste small enough to be an edit. When
+     * the formatter then refuses to parse perfectly good code, the likeliest
+     * explanation by far is that it is being shown the wrong language, and the
+     * person is owed that answer rather than a parse error about their own
+     * correct file.
+     */
+    const second = (): string | null => {
+      const d = detectLanguage(pane.code);
+      return d.confidence >= 0.45 && d.lang !== pane.lang && formatterFor(d.lang) ? d.lang : null;
+    };
+
     if (!formatterFor(pane.lang)) {
-      say(`No formatter parses ${pane.lang}, so the code is left as you pasted it.`, "warn");
+      const guess = second();
+      if (!guess) {
+        say(`No formatter parses ${languageLabel(pane.lang)}, so the code is left as you pasted it.`, "warn");
+        return;
+      }
+      await formatAs(pane, guess, true);
       return;
     }
 
@@ -90,9 +271,14 @@ export function Studio() {
     setBusy(null);
 
     if (!result.ok) {
+      const guess = second();
+      if (guess) {
+        await formatAs(pane, guess, true);
+        return;
+      }
       say(
         result.reason === "unsupported"
-          ? `No formatter parses ${pane.lang}.`
+          ? `No formatter parses ${languageLabel(pane.lang)}.`
           : `${result.tool} could not parse this: ${result.message}`,
         "warn",
       );
@@ -104,7 +290,7 @@ export function Studio() {
     }
     updatePane(pane.id, { code: result.code }, { coalesce: false });
     say(`Reprinted with ${result.tool}.`);
-  }, [activePane, snippet.tabSize, updatePane, say]);
+  }, [activePane, snippet.tabSize, updatePane, say, formatAs]);
 
   // --- Export --------------------------------------------------------------
   const doExport = useCallback(async () => {
@@ -300,16 +486,7 @@ export function Studio() {
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div
             className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6 lg:p-10"
-            onPaste={(e) => {
-              const target = e.target;
-              if (!(target instanceof HTMLTextAreaElement)) return;
-              const text = e.clipboardData.getData("text/plain");
-              const selected = target.selectionEnd - target.selectionStart;
-              const replacedAll = target.value.length === 0 || selected >= target.value.length - 1;
-              if (!replacedAll) return;
-              // Let React apply the paste before the language changes under it.
-              queueMicrotask(() => onPaste(text, activePane?.id ?? ""));
-            }}
+            onPaste={(e) => pasteHandler(e, activePane?.id ?? "")}
           >
             {hydrated ? (
               <SnippetCanvas
@@ -340,8 +517,16 @@ export function Studio() {
                 id="codepane"
                 value={activePane?.code ?? ""}
                 onChange={(e) => updatePane(activePane.id, { code: e.target.value }, { coalesce: true })}
+                onPaste={(e) => pasteHandler(e, activePane?.id ?? "")}
                 spellCheck={false}
                 rows={6}
+                // Ligatures are a property of the picture, not of the box you
+                // edit in. JetBrains Mono turns `<-` into a single arrow
+                // glyph, which is handsome in an exported image and a menace
+                // in a text field: the caret steps through characters that are
+                // no longer separately visible, and `!=` and `=>` stop looking
+                // like what you typed.
+                style={{ fontVariantLigatures: "none", fontFeatureSettings: '"liga" 0, "calt" 0' }}
                 className="stage-scroll w-full resize-y rounded-md border border-stage-rule bg-stage-raised p-3 font-mono text-[13px] leading-relaxed text-stage-ink outline-none focus-visible:border-stage-ink/40"
               />
             </div>
@@ -370,7 +555,7 @@ export function Studio() {
                     { value: "jpeg", label: "JPEG", hint: "Smaller, no transparency" },
                     { value: "webp", label: "WebP", hint: "Smaller than PNG, same quality" },
                   ]}
-                  onChange={(v) => setFormat(v as typeof format)}
+                  onChange={(v) => setFormat(v as ExportFormat)}
                 />
 
                 {format !== "svg" ? (
@@ -378,7 +563,7 @@ export function Studio() {
                     compact
                     label="Pixel scale"
                     value={String(scale)}
-                    options={[1, 2, 3, 4, 6].map((v) => ({
+                    options={SCALES.map((v) => ({
                       value: String(v),
                       label: `${v}\u00d7`,
                       hint: v === 2 ? "Retina" : v === 1 ? "Actual size" : undefined,
@@ -399,7 +584,13 @@ export function Studio() {
       </div>
 
       {/* Status messages. Polite, so a screen reader finishes its sentence. */}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-16 flex justify-center px-4 lg:bottom-14">
+      {/* Pushed into the corner rather than across the middle. A message
+          centred under the canvas lands on the picture itself, which is the
+          one thing on this screen that has to be seen clearly. */}
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 bottom-16 flex justify-center px-4 lg:bottom-14 lg:justify-end lg:pr-5"
+      >
         {note ? (
           <p
             className={`pointer-events-auto max-w-md rounded-lg px-3.5 py-2.5 text-[13px] shadow-lg ${

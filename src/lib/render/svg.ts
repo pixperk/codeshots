@@ -10,10 +10,10 @@ import {
   tiltTransform,
 } from "../frames";
 import { ACTIVITY_ICONS, CHEVRON, STATUS_ICONS, type FileMark, iconFor } from "../icons";
-import { languageLabel } from "../languages";
+import { indentStyleOf, languageLabel } from "../languages";
 import type { ChromePalette } from "../themes";
 import { glassify, luminance, mix } from "../themes";
-import { editorStyle, modeSegments } from "../editors";
+import { type StatusContext, editorStyle, modeSegments } from "../editors";
 import type { LineMark, Pane, Snippet } from "../snippet";
 import {
   type GroupBox,
@@ -1017,6 +1017,7 @@ function statusBar(snippet: Snippet, m: Metrics, p: ChromePalette): string {
   const ctx = {
     lines: lineCount,
     tabSize: snippet.tabSize,
+    indent: indentStyleOf(pane?.code ?? "", pane?.lang ?? "text"),
     language: languageLabel(pane?.lang ?? "text"),
     file: pane?.title ?? "",
     branch: snippet.branch,
@@ -1114,7 +1115,7 @@ function powerlineStatus(
   snippet: Snippet,
   m: Metrics,
   p: ChromePalette,
-  ctx: { lines: number; tabSize: number; language: string; file: string; branch: string },
+  ctx: StatusContext,
   y: number,
   barH: number,
   commandH: number,

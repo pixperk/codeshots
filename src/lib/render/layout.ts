@@ -166,9 +166,33 @@ function leadingIndent(pieces: Piece[]): number {
   return flat.match(/^\s*/)?.[0].length ?? 0;
 }
 
+/**
+ * Where this pane's lines actually wrap, once the layout has had its say.
+ *
+ * A pane's own `wrapAt` is a statement about one pane. Side by side, two of
+ * them are a statement about the picture: eighty columns each plus a divider
+ * is a window twice as wide as a single file's, and since the picture is
+ * usually looked at at a fixed width, that halves the size of the type. The
+ * whole reason for a split is comparing two pieces of code, which is hard to
+ * do when neither can be read.
+ *
+ * So a row split gets a narrower wrap per pane, chosen so the pair comes out
+ * near the width one unsplit pane would have had — the picture grows downwards
+ * instead, which costs nothing, rather than sideways, which costs legibility.
+ * A column split stacks already and
+ * needs none of this. Nought still means "do not wrap", in a split or out of
+ * one: it was asked for explicitly and this is not the place to overrule it.
+ */
+export function effectiveWrap(pane: Pane, snippet: Snippet, paneCount: number): number {
+  if (pane.wrapAt <= 0) return 0;
+  if (snippet.split !== "row" || paneCount < 2) return pane.wrapAt;
+  return Math.max(32, Math.min(pane.wrapAt, Math.floor(80 / paneCount)));
+}
+
 export function buildLines(tokenLines: ThemedToken[][], pane: Pane, snippet: Snippet): RenderLine[] {
   const dimOthers = focusActive(pane.marks);
   const out: RenderLine[] = [];
+  const wrapAt = effectiveWrap(pane, snippet, snippet.panes.length);
 
   tokenLines.forEach((tokens, i) => {
     const lineNo = pane.startLine + i;
@@ -201,8 +225,8 @@ export function buildLines(tokenLines: ThemedToken[][], pane: Pane, snippet: Sni
       indent,
     };
 
-    if (pane.wrapAt > 0 && col > pane.wrapAt) {
-      const rows = wrapPieces(pieces, pane.wrapAt, Math.min(indent, 24));
+    if (wrapAt > 0 && col > wrapAt) {
+      const rows = wrapPieces(pieces, wrapAt, Math.min(indent, 24));
       rows.forEach((row, r) => {
         out.push({ ...base, number: r === 0 ? lineNo : null, pieces: row, continuation: r > 0 });
       });
@@ -421,6 +445,63 @@ export function reflectionDepth(shellH: number, reflection: number): number {
   return Math.round(shellH * 0.34 * reflection + 6);
 }
 
+
+/** Roughly how wide a run of interface text is. Mirrors `uiWidth` in svg.ts. */
+function labelWidth(text: string, size: number): number {
+  return text.length * size * 0.58;
+}
+
+/**
+ * The narrowest the window can be and still have room for its own chrome.
+ *
+ * A window is sized by the code in it, which is right until the code is two
+ * characters long or empty. Then the pane shrinks to about ninety points and
+ * every row above it is drawn into a space that cannot hold it: the file name
+ * lands on top of the traffic lights, the tab strip disappears, and the status
+ * bar is cut off mid-reading. The chrome is not optional furniture — it is
+ * what makes the picture read as an editor — so it sets a floor that the code
+ * is never allowed to take the window below.
+ *
+ * Deliberately an estimate. It is a lower bound on a window that is otherwise
+ * free to grow, so being a few points generous costs an empty margin, while
+ * being a few points mean costs a collision.
+ */
+function chromeMinWidth(snippet: Snippet, fs: number): number {
+  const style = editorStyle(snippet.editor);
+  let needed = 0;
+
+  // The title row: traffic lights on the left, the title centred, and enough
+  // clear space on the right that the title is not pushed into them.
+  if (titleBarHeight(snippet, fs) > 0) {
+    const title = snippet.title || `${snippet.panes[0]?.title ?? ""} — ${snippet.folder}`;
+    const lights = fs * 5.2;
+    needed = Math.max(needed, lights * 2 + labelWidth(title, fs * 0.92) + fs * 2);
+  }
+
+  // The tab strip: the open file, then whatever sits behind it.
+  if (tabBarHeight(snippet, fs) > 0 && snippet.tabs) {
+    const pane = snippet.panes[0];
+    const tabs = pane ? [pane.title, ...pane.ghostTabs] : [];
+    const strip = tabs.reduce((n, t) => n + labelWidth(t, fs * 0.92) + fs * 3.4, 0);
+    needed = Math.max(needed, strip + fs * 1.5);
+  }
+
+  // The status bar, which is the widest row in most windows: a branch on the
+  // left and four or five readings on the right, none of which may be clipped.
+  if (statusBarHeight(snippet, fs) > 0) {
+    const left = labelWidth(snippet.branch, fs * 0.82) + fs * 6;
+    const right = ["Ln 00, Col 00", "Spaces: 2", "UTF-8", "LF"].reduce(
+      (n, l) => n + labelWidth(l, fs * 0.82) + fs * 1.1,
+      0,
+    );
+    needed = Math.max(needed, left + right + fs * 2);
+  }
+
+  if (style.filler) needed = Math.max(needed, fs * 24);
+
+  return Math.ceil(needed);
+}
+
 export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
   const font = monoFont(snippet.font);
   const fs = snippet.fontSize;
@@ -536,10 +617,18 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
   areaW = Math.max(areaW, screen.w - chromeW);
   areaH = Math.max(areaH + safeTop + safeBottom, screen.h - chromeH);
 
+  // The chrome's own floor, applied last so a device screen can only ever make
+  // the window wider than this, never narrower.
+  areaW = Math.max(areaW, chromeMinWidth(snippet, fs) - chromeW);
+
   // A screen with a safe area puts its content at the top of it. Centring the
   // code in a screen twice as tall as the snippet leaves a void above and
   // below and reads as a bug; a phone showing a short file shows it from the
   // top, like every other phone.
+  // A phone stays top-aligned. The emptiness a short file used to leave below
+  // it is dealt with where it comes from — `screenFor` lets the screen itself
+  // be shorter — rather than by pushing the code down the screen, which only
+  // moves the gap to above line one, where it looks like a failure to render.
   const centreY =
     safe || spec.screenRatio === null
       ? 0

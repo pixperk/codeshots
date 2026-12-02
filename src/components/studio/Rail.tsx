@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BACKGROUNDS,
   BACKGROUND_GROUPS,
@@ -17,9 +17,9 @@ import {
 } from "@/lib/frames";
 import { toolNameFor } from "@/lib/format";
 import { fileMark } from "@/lib/icons";
-import { allLanguages, defaultFilename } from "@/lib/languages";
+import { allLanguages } from "@/lib/languages";
 import { EDITOR_STYLES, editorStyle } from "@/lib/editors";
-import { PRESETS, type Pane, type Snippet } from "@/lib/snippet";
+import { PRESETS, type Pane, type Snippet, forLanguage } from "@/lib/snippet";
 import {
   THEMES,
   THEME_GROUPS,
@@ -131,13 +131,54 @@ export function Rail(props: RailProps) {
   );
 }
 
+
+/**
+ * Keep a group of swatches pointed at whatever is actually selected.
+ *
+ * The pills were plain local state, so they said what you last browsed to
+ * rather than what is on the canvas. Anything that changes the value from
+ * somewhere else — a preset, a restored link, an undo — left a group open with
+ * nothing highlighted in it, which reads as "no background" or "no theme" when
+ * one is plainly applied. A control that cannot show its own value is worse
+ * than no control.
+ *
+ * Browsing still works: changing the pill by hand does not touch the value, so
+ * nothing here fires, and the group stays where it was put until the value
+ * itself moves somewhere this group cannot show.
+ */
+function useGroupOf<T extends string>(groupOfValue: T): [T, (g: T) => void] {
+  const [group, setGroup] = useState<T>(groupOfValue);
+  const last = useRef(groupOfValue);
+  useEffect(() => {
+    if (groupOfValue !== last.current) {
+      last.current = groupOfValue;
+      setGroup(groupOfValue);
+    }
+  }, [groupOfValue]);
+  return [group, setGroup];
+}
+
+/** The group a background belongs to, for the pills above the swatches. */
+function backgroundGroupOf(id: string): (typeof BACKGROUND_GROUPS)[number] {
+  const found = BACKGROUNDS.find((b) => b.id === id);
+  return (found?.group as (typeof BACKGROUND_GROUPS)[number]) ?? "Wallpaper";
+}
+
+/** The group a theme belongs to. Anything saved here is in "Yours". */
+function themeGroupOf(id: string): (typeof THEME_GROUPS)[number] {
+  if (isCustomTheme(id)) return "Yours";
+  const found = THEMES.find((t) => t.id === id);
+  return (found?.group as (typeof THEME_GROUPS)[number]) ?? "Essential";
+}
+
 // ---------------------------------------------------------------------------
 // Look
 // ---------------------------------------------------------------------------
 
 function LookPanel({ snippet, update, say }: RailProps) {
-  const [group, setGroup] =
-    useState<(typeof BACKGROUND_GROUPS)[number]>("Wallpaper");
+  const [group, setGroup] = useGroupOf(backgroundGroupOf(snippet.background));
+  const [preset, setPreset] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const shown = BACKGROUNDS.filter((b) => b.group === group);
 
@@ -184,8 +225,12 @@ function LookPanel({ snippet, update, say }: RailProps) {
               type="button"
               onClick={() => {
                 update(preset.apply);
-                say(preset.note);
+                setPreset(preset.id);
               }}
+              onPointerEnter={() => setHovered(preset.id)}
+              onPointerLeave={() => setHovered(null)}
+              onFocus={() => setHovered(preset.id)}
+              onBlur={() => setHovered(null)}
               title={preset.note}
               className="cursor-pointer rounded-md border border-stage-rule px-2.5 py-2 text-left text-[12px] text-stage-ink transition-colors hover:border-stage-ink/40 hover:bg-stage-raised"
             >
@@ -193,6 +238,16 @@ function LookPanel({ snippet, update, say }: RailProps) {
             </button>
           ))}
         </div>
+
+        {/* The description belongs here, next to the thing it describes, and
+            not in a message over the picture. It used to be announced as a
+            status note, which put a sentence across the bottom of the canvas
+            for several seconds every time a preset was tried — in the way
+            while you judged the result, and in shot if anyone was recording.
+            A fixed two lines, so the panel below does not jump about. */}
+        <p className="min-h-[2.4em] text-[12px] text-stage-graphite leading-snug">
+          {PRESETS.find((x) => x.id === (hovered ?? preset))?.note ?? ""}
+        </p>
       </Section>
 
       <Divider />
@@ -805,14 +860,7 @@ function PanesPanel({
               adornment: <Mark lang={l.id} />,
             })),
           ]}
-          onChange={(lang) => {
-            const patch: Partial<Pane> = { lang };
-            // Keep a filename they typed; replace one we supplied.
-            if (!active.title || active.title === defaultFilename(active.lang)) {
-              patch.title = defaultFilename(lang);
-            }
-            updatePane(active.id, patch);
-          }}
+          onChange={(lang) => updatePane(active.id, forLanguage(active, lang))}
         />
 
         <TextInput
@@ -904,8 +952,7 @@ function TypePanel({
   starterTheme,
   say,
 }: RailProps) {
-  const [group, setGroup] =
-    useState<(typeof THEME_GROUPS)[number]>("Essential");
+  const [group, setGroup] = useGroupOf(themeGroupOf(snippet.theme));
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState<CustomTheme | null>(null);
   const font = monoFont(snippet.font);

@@ -184,3 +184,46 @@ export function defaultFilename(id: string): string {
   };
   return `${stem[ext] ?? "snippet"}.${ext}`;
 }
+
+/** The primary file extension for a language, without the dot. */
+export function extensionFor(id: string): string {
+  const lang = findLanguage(id);
+  if (!lang) return "txt";
+  return lang.ext[0];
+}
+
+/**
+ * Whether a language's own tooling indents with tabs.
+ *
+ * Only used to label the status bar honestly. `gofmt` is not configurable and
+ * writes tabs, so a Go file reading "Spaces: 2" states something the file's
+ * own formatter would immediately contradict. The list is deliberately short:
+ * a language goes in it only where the community has one formatter and that
+ * formatter has made the choice for everybody.
+ */
+const TAB_INDENTED = new Set(["go", "make", "makefile"]);
+
+export function indentsWithTabs(id: string): boolean {
+  return TAB_INDENTED.has(id.toLowerCase());
+}
+
+/**
+ * How a particular piece of code is actually indented.
+ *
+ * The code in front of us beats any rule about the language: a Go file pasted
+ * with spaces is a Go file indented with spaces, and saying otherwise would be
+ * describing a file nobody has. The language is only the fallback for code
+ * with no indented line to look at.
+ */
+export function indentStyleOf(code: string, lang: string): "tab" | "space" {
+  const lines = code.split("\n");
+  let tabs = 0;
+  let spaces = 0;
+  for (const line of lines) {
+    if (line.startsWith("\t")) tabs += 1;
+    else if (line.startsWith("  ")) spaces += 1;
+  }
+  if (tabs > spaces) return "tab";
+  if (spaces > tabs) return "space";
+  return indentsWithTabs(lang) ? "tab" : "space";
+}
