@@ -1089,11 +1089,20 @@ function statusBar(snippet: Snippet, m: Metrics, p: ChromePalette): string {
       x += snippet.branch.length * fs * 0.42 + fs * 1.3;
     }
 
+    /*
+     * Only a warning mark is a problem.
+     *
+     * A `remove` mark used to count as an error, which conflated two
+     * unrelated things: the diff marks say a line was added or taken away, and
+     * the status bar counts say the language server is unhappy. Showing a
+     * deleted line as an error states something about the code that is not
+     * true, and there is no error mark to count in the first place — so the
+     * error reading stays at zero, which is the honest number for a picture.
+     */
     const flagged = snippet.panes.reduce(
       (acc, q) => {
         for (const v of Object.values(q.marks)) {
           if (v === "warn") acc.warn += 1;
-          if (v === "remove") acc.error += 1;
         }
         return acc;
       },

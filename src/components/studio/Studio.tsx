@@ -195,11 +195,20 @@ export function Studio() {
     [snippet.panes, updatePane, say],
   );
 
-  /** One paste handler, for every textarea the code can arrive in. */
+  /**
+   * One paste handler, for every textarea the code can arrive in.
+   *
+   * `fallbackId` is only that. The pane that matters is the one the code
+   * actually landed in, which the box itself names — with a Go file and a
+   * terminal stacked, pasting TypeScript into the Go pane was changing the
+   * language of whichever pane the rail happened to be pointed at, so the
+   * shell session became JavaScript and the Go file stayed Go.
+   */
   const pasteHandler = useCallback(
-    (e: React.ClipboardEvent, paneId: string) => {
+    (e: React.ClipboardEvent, fallbackId: string) => {
       const target = e.target;
       if (!(target instanceof HTMLTextAreaElement)) return;
+      const paneId = target.dataset.pane ?? fallbackId;
       const text = e.clipboardData.getData("text/plain");
       const selected = target.selectionEnd - target.selectionStart;
       const replacedAll = target.value.length === 0 || selected >= target.value.length - 1;

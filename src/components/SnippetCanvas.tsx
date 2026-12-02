@@ -305,6 +305,11 @@ function PaneOverlay({
           autoCapitalize="off"
           autoCorrect="off"
           aria-label={snippet.panes.length > 1 ? `Code in ${pane.title}` : "Snippet code"}
+          // Which pane this box belongs to. The editor needs it to know whose
+          // language a paste should change — with two panes open, the pane
+          // the rail happens to be pointed at is not necessarily the pane the
+          // code landed in.
+          data-pane={pane.id}
           className="absolute resize-none overflow-hidden border-0 bg-transparent p-0 text-transparent outline-none"
           style={{
             left: originX + group.codeX,
