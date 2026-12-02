@@ -200,9 +200,25 @@ export function Listbox<T extends string>({
     };
   }, [open, maxHeight, shown.length]);
 
-  // The filter box takes focus when the list opens, so you can simply type.
+  /**
+   * Put focus somewhere the keyboard handler can hear it.
+   *
+   * On a long list that is the filter box, so you can simply start typing.
+   * On a short one it is the trigger itself — which sounds redundant, because
+   * clicking a button focuses it. It does in Chrome and Firefox. It does not
+   * in Safari: WebKit follows the macOS convention that clicking a button does
+   * not move focus to it, so focus stayed on `<body>` and every key handler
+   * hanging off this trigger was dead. Open a picker with the mouse in Safari
+   * and Escape did nothing, the arrows did nothing, Enter did nothing.
+   *
+   * The ARIA combobox pattern says focus belongs on the combobox while its
+   * list is open, so this is not a workaround for Safari — it is the thing the
+   * other two engines were doing for us by accident.
+   */
   useEffect(() => {
-    if (open && searchable) search.current?.focus();
+    if (!open) return;
+    if (searchable) search.current?.focus();
+    else trigger.current?.focus();
   }, [open, searchable]);
 
   // Dismissing by clicking elsewhere.

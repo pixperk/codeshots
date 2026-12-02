@@ -101,8 +101,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
-      - name: Install the browser
-        run: npx playwright install --with-deps chromium
+      # All three engines. The suites below drive Chromium, which is the one
+      # this was built against and so the one least likely to find anything;
+      # `cross` is what catches the other two disagreeing.
+      - name: Install the browsers
+        run: npx playwright install --with-deps chromium firefox webkit
 
       # Backgrounded, then waited for. No extra dependency for the wait: the
       # thing being waited on is an HTTP 200, and curl is already here.
@@ -146,6 +149,11 @@ jobs:
 
       - name: Keyboard — the listbox from the keyboard alone
         run: npm run listbox
+        env:
+          BASE: ${{ env.BASE_URL }}
+
+      - name: Engines — Safari and Firefox agree with Chrome
+        run: npm run cross
         env:
           BASE: ${{ env.BASE_URL }}
 

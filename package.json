@@ -17,6 +17,7 @@
     "audit": "tsx scripts/audit.mts",
     "drive": "tsx scripts/drive.mts",
     "listbox": "tsx scripts/listbox.mts",
+    "cross": "tsx scripts/cross.mts",
     "studioshots": "tsx scripts/studioshots.mts",
     "preview": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
