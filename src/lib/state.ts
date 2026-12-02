@@ -1,6 +1,6 @@
 import { deflateSync, inflateSync, strFromU8, strToU8 } from "fflate";
 import type { CustomTheme } from "./themes";
-import { DEFAULT_SNIPPET, type LineMark, type Pane, type Snippet, newPane } from "./snippet";
+import { DEFAULT_SNIPPET, DEFAULT_WRAP, type LineMark, type Pane, type Snippet, newPane } from "./snippet";
 
 /**
  * A composition, packed small enough to live in a link.
@@ -149,7 +149,12 @@ export function encodeSnippet(snippet: Snippet, customTheme?: CustomTheme): stri
       if (pane.ghostTabs.length) out.g = pane.ghostTabs;
       if (Object.keys(marks).length) out.m = marks;
       if (pane.startLine !== 1) out.s = pane.startLine;
-      if (pane.wrapAt !== 0) out.w = pane.wrapAt;
+      // Always written, including the zero that means "do not wrap".
+      // Leaving it out when it was zero made "absent" and "off" the same
+      // thing, and a restored draft therefore came back unwrapped however the
+      // default was set — which is why turning wrapping on by default had no
+      // effect on anybody who had already used the studio once.
+      out.w = pane.wrapAt;
       if (pane.kind === "terminal") out.k = "terminal";
       if (pane.caption) out.cp = pane.caption;
       return out;
@@ -216,7 +221,9 @@ export function decodeSnippet(encoded: string): Decoded | null {
         ghostTabs: Array.isArray(pp.g) ? pp.g.slice(0, 6).map((t) => String(t).slice(0, 60)) : [],
         marks,
         startLine: num(pp.s, 1, 0, 1_000_000),
-        wrapAt: num(pp.w, 0, 0, 400),
+        // A link or draft that never said anything about wrapping predates
+        // this setting, and gets today's default rather than "off".
+        wrapAt: pp.w === undefined ? DEFAULT_WRAP : num(pp.w, DEFAULT_WRAP, 0, 400),
         caption: str(pp.cp, "").slice(0, 160),
       });
     });

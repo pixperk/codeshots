@@ -452,12 +452,23 @@ export type Preset = {
  * theme by hand. Either all of them state it or none can, and "none" would
  * mean no Docs, no Blueprint, no Print and no Glass. So all of them state it.
  *
- * The typeface and the editor are still left out: no look here depends on
- * them, so there is nothing to be gained by overwriting what you chose.
+ * The same argument caught the editor style a second time. The note here used
+ * to say the editor was left out because no look depended on it — true when it
+ * was written, and false the moment Vim Ninja was added. Vim Ninja sets
+ * Neovim, and Neovim draws relative line numbers, a modeline, and tilde rows
+ * past the end of the buffer; every preset chosen afterwards inherited all
+ * three. "Editor capture" came out with a NORMAL statusline instead of VS
+ * Code's tabs and tree, and Social post and Neon grew a field of empty space
+ * underneath the code, which was Neovim's filler rows with nothing in them.
+ *
+ * So the editor is stated too. The typeface is the only thing left out, and
+ * the rule for keeping it that way is simple: the moment a preset wants to
+ * name a font, every preset has to name one.
  */
 function base(over: Partial<Snippet>): Partial<Snippet> {
   return {
     theme: DEFAULT_THEME,
+    editor: "vscode",
     background: DEFAULT_BACKGROUND,
     frame: "mac",
     tabs: false,

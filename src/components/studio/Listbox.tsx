@@ -58,6 +58,16 @@ type Props<T extends string> = {
    * announced, it is just not drawn.
    */
   compact?: boolean;
+  /**
+   * Puts a filter box at the top of the popup.
+   *
+   * For the two lists that are too long to walk: 242 languages and 65 themes.
+   * Type-ahead alone does not cover those — it only matches the start of a
+   * label, so finding "Catppuccin Mocha" means knowing it is filed under C,
+   * and there is no way to search for "mocha" at all. A filter box also shows
+   * you how many things match, which arrow keys cannot.
+   */
+  searchable?: boolean;
 };
 
 export function Listbox<T extends string>({
@@ -68,6 +78,7 @@ export function Listbox<T extends string>({
   hint,
   maxHeight = 320,
   compact = false,
+  searchable = false,
 }: Props<T>) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const listId = `${id}-list`;
@@ -87,6 +98,28 @@ export function Listbox<T extends string>({
   const pointer = useRef({ x: -1, y: -1, primed: false });
 
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+
+  /**
+   * The options the list is currently showing.
+   *
+   * Matched anywhere in the label and in the group, not just at the start, so
+   * "mocha" finds Catppuccin Mocha and "light" finds every light theme. The
+   * value is matched too, because a language's id is often what somebody
+   * actually knows it by.
+   */
+  const shown = (() => {
+    const q = query.trim().toLowerCase();
+    if (!searchable || !q) return options;
+    return options.filter(
+      (o) =>
+        o.label.toLowerCase().includes(q) ||
+        o.value.toLowerCase().includes(q) ||
+        (o.group ?? "").toLowerCase().includes(q),
+    );
+  })();
+
   const [active, setActive] = useState(() => Math.max(0, options.findIndex((o) => o.value === value)));
 
   const selected = options.find((o) => o.value === value);
@@ -94,6 +127,7 @@ export function Listbox<T extends string>({
   // --- Opening and closing --------------------------------------------------
   const close = useCallback((refocus = true) => {
     setOpen(false);
+    setQuery("");
     popup.current?.hidePopover?.();
     if (refocus) trigger.current?.focus();
   }, []);
@@ -102,6 +136,7 @@ export function Listbox<T extends string>({
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     pointer.current = { x: -1, y: -1, primed: false };
     typed.current = { text: "", at: 0 };
+    setQuery("");
     setOpen(true);
   }, [options, value]);
 
@@ -163,7 +198,12 @@ export function Listbox<T extends string>({
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [open, maxHeight]);
+  }, [open, maxHeight, shown.length]);
+
+  // The filter box takes focus when the list opens, so you can simply type.
+  useEffect(() => {
+    if (open && searchable) search.current?.focus();
+  }, [open, searchable]);
 
   // Dismissing by clicking elsewhere.
   useEffect(() => {
@@ -185,8 +225,8 @@ export function Listbox<T extends string>({
 
   // --- Keyboard -------------------------------------------------------------
   const move = useCallback(
-    (to: number) => setActive(Math.max(0, Math.min(options.length - 1, to))),
-    [options.length],
+    (to: number) => setActive(Math.max(0, Math.min(shown.length - 1, to))),
+    [shown.length],
   );
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -215,13 +255,23 @@ export function Listbox<T extends string>({
         return;
       case "End":
         e.preventDefault();
-        move(options.length - 1);
+        move(shown.length - 1);
         return;
       case "Enter":
-      case " ":
         e.preventDefault();
-        onChange(options[active].value);
-        close();
+        if (shown[active]) {
+          onChange(shown[active].value);
+          close();
+        }
+        return;
+      case " ":
+        // A space is a character while there is a filter box to type it into.
+        if (searchable) return;
+        e.preventDefault();
+        if (shown[active]) {
+          onChange(shown[active].value);
+          close();
+        }
         return;
       case "Escape":
         e.preventDefault();
@@ -229,13 +279,15 @@ export function Listbox<T extends string>({
         return;
       case "Tab":
         // Tab commits and moves on, as a native select does.
-        onChange(options[active].value);
+        if (shown[active]) onChange(shown[active].value);
         close(false);
         return;
     }
 
-    // Typeahead. Letters within a second of each other build one search.
-    if (key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    // Typeahead, for the lists with no filter box. With one, the keystroke
+    // belongs to the box and matching the start of a label as well would mean
+    // two different searches running off the same key.
+    if (!searchable && key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const now = Date.now();
       typed.current.text = now - typed.current.at > 900 ? key : typed.current.text + key;
       typed.current.at = now;
@@ -252,7 +304,7 @@ export function Listbox<T extends string>({
   const rows: React.ReactNode[] = [];
   let lastGroup: string | undefined;
 
-  options.forEach((option, i) => {
+  shown.forEach((option, i) => {
     if (option.group && option.group !== lastGroup) {
       lastGroup = option.group;
       rows.push(
@@ -358,6 +410,36 @@ export function Listbox<T extends string>({
         id={listId}
         className="listbox-popup stage-scroll m-0 overscroll-contain rounded-lg border border-stage-rule bg-stage-raised p-0 shadow-2xl backdrop-blur-xl"
       >
+        {searchable ? (
+          /*
+           * Sticky, so it stays reachable while the list scrolls under it —
+           * a filter you have to scroll back up to is a filter nobody uses
+           * twice. The arrow keys, Enter and Escape are handled by the same
+           * handler as the trigger, so the box types and the list is driven
+           * from it without the focus ever moving between the two.
+           */
+          <div className="sticky top-0 z-10 border-stage-rule border-b bg-stage-raised/95 p-1.5 backdrop-blur-xl">
+            <input
+              ref={search}
+              type="text"
+              role="searchbox"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActive(0);
+              }}
+              onKeyDown={onKeyDown}
+              placeholder={`Search ${label.toLowerCase()}`}
+              aria-label={`Search ${label.toLowerCase()}`}
+              aria-controls={listId}
+              aria-activedescendant={`${id}-opt-${active}`}
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full rounded border border-stage-rule bg-stage px-2 py-1.5 text-[13px] text-stage-ink outline-none placeholder:text-stage-graphite focus-visible:border-stage-ink/50"
+            />
+          </div>
+        ) : null}
+
         <ul
           role="listbox"
           aria-label={compact ? label : undefined}
@@ -366,6 +448,12 @@ export function Listbox<T extends string>({
         >
           {rows}
         </ul>
+
+        {searchable && shown.length === 0 ? (
+          <p className="px-3 py-4 text-center text-[13px] text-stage-graphite">
+            Nothing matches “{query.trim()}”.
+          </p>
+        ) : null}
       </div>
     </div>
   );

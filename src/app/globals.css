@@ -325,87 +325,33 @@
     );
   }
 
-  /* --- The deck ----------------------------------------------------------
+  /* --- The hero shot ------------------------------------------------------
    *
-   * Five cards lying across each other. The container is a plain block with
-   * a reserved height, and each card is absolutely positioned inside it at a
-   * share of that width — so the whole arrangement scales with the page
-   * instead of needing a breakpoint per card.
+   * One export, centred, cropped by the fold. Replaces a fan of five
+   * overlapping cards; see Deck.tsx for why.
    */
-  .deck {
+  .hero-shot {
     position: relative;
-    /* Taller than it shows: the fold is what crops it. */
-    height: clamp(300px, 34vw, 520px);
+    margin-inline: auto;
+    width: 100%;
+    max-width: 1080px;
+    border-radius: 16px;
     /*
-     * The pile dissolves into the page rather than ending on a line.
-     *
-     * Five cards with hard bottom edges read as a band of pictures dropped
-     * onto a black page: light, then an abrupt start, then black again. The
-     * fold cutting them makes a second hard line in the same place. Fading
-     * the bottom away means the fan has no edge for the eye to catch on, and
-     * the join into whatever follows is a gradient rather than a seam.
+     * A hairline, which is the whole trick Linear's shot uses: without it a
+     * dark picture on a dark page has no edge and reads as a hole rather than
+     * as an object. With it, the same picture reads as a pane of glass lying
+     * on the page.
      */
-    mask-image: linear-gradient(to bottom, #000 56%, rgb(0 0 0 / 0.55) 82%, transparent 100%);
-  }
-
-  .deck-card {
-    position: absolute;
-    width: 44%;
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--color-chalk) 9%, transparent),
+      0 40px 90px -40px rgb(0 0 0 / 0.9);
     overflow: hidden;
-    border-radius: 12px;
-    transform: rotate(var(--turn));
-    transform-origin: 50% 60%;
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--color-chalk) 8%, transparent),
-      0 24px 50px -22px rgb(0 0 0 / 0.85);
-    transition:
-      transform 220ms ease,
-      box-shadow 220ms ease;
-  }
-
-  /*
-   * Hover lifts a card clear and brings it to the front. Motion that answers
-   * somebody's own action is worth having: it is the only way to see a card
-   * that is three deep in the pile.
-   */
-  .deck-card:hover,
-  .deck-card:focus-within {
-    z-index: 10;
-    transform: rotate(var(--turn)) translateY(-14px) scale(1.03);
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--color-chalk) 16%, transparent),
-      0 36px 70px -24px rgb(0 0 0 / 0.95);
-  }
-
-  /*
-   * Below the width where a fan of five is just five slivers, the pile
-   * becomes a plain scrollable row: every card whole, and reachable.
-   */
-  @media (max-width: 820px) {
-    .deck {
-      display: flex;
-      height: auto;
-      gap: 1rem;
-      overflow-x: auto;
-      padding-bottom: 0.5rem;
-      scroll-snap-type: x mandatory;
-      /* Whole cards in a scrolling row: nothing to dissolve, and a fade over
-         the bottom of a readable card would just look like a mistake. */
-      mask-image: none;
-    }
-
-    .deck-card {
-      position: static;
-      width: 80%;
-      flex: 0 0 80%;
-      scroll-snap-align: center;
-      transform: none;
-    }
-
-    .deck-card:hover,
-    .deck-card:focus-within {
-      transform: none;
-    }
+    /*
+     * The bottom dissolves rather than ending on a line. The fold is what
+     * crops this, and a hard edge exactly at the fold reads as the page
+     * stopping; a gradient reads as the page continuing.
+     */
+    mask-image: linear-gradient(to bottom, #000 72%, rgb(0 0 0 / 0.5) 90%, transparent 100%);
   }
 
   /* The one accent: a rule drawn under a word, the way a proofreader marks. */
@@ -678,10 +624,34 @@
      * Overlapping each range with its neighbour by exactly the length of the
      * fade turns those gaps into crossfades: something is always legible.
      */
-    .beat-1 { animation-range: contain 0% contain 30%; }
-    .beat-2 { animation-range: contain 22% contain 52%; }
-    .beat-3 { animation-range: contain 44% contain 74%; }
-    .beat-4 { animation-range: contain 66% contain 100%; }
+    .beat-1 {
+      /* Starts already on screen. Its range begins the moment the section is
+         fully in view, so fading in from nothing there means the stage
+         arrives empty. */
+      animation-name: cs-beat-first;
+      animation-range: contain 0% contain 34%;
+    }
+    .beat-2 { animation-range: contain 20% contain 56%; }
+    .beat-3 { animation-range: contain 42% contain 78%; }
+    .beat-4 {
+      /*
+       * Ends on screen, and stays there.
+       *
+       * `contain 100%` is not the end of the section — it is the end of the
+       * range where the section is fully in view, which for a 100vh pin in a
+       * 320vh track is about 69% of the way down. The remaining 31% is the
+       * pinned screen scrolling away, and with the ordinary beat keyframe the
+       * fourth beat had already faded to nothing by then. Since the pictures
+       * are beats too, that left a full screen of pure black between the last
+       * word of this section and the first of the next: the "dead screen"
+       * that reads as a page that has crashed.
+       *
+       * Holding the last beat at full opacity means the section scrolls away
+       * showing its conclusion, which is what it should have been doing.
+       */
+      animation-name: cs-beat-last;
+      animation-range: contain 64% contain 100%;
+    }
 
     /* The headline above a stage lifts away as the stage takes over. */
     .stage-lede {
@@ -713,8 +683,34 @@
     opacity: 0;
     transform: translateY(14px);
   }
-  20%,
-  80% {
+  14%,
+  86% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The first beat is already there when the stage arrives. */
+@keyframes cs-beat-first {
+  0%,
+  86% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* The last beat arrives and stays, so the section never empties. */
+@keyframes cs-beat-last {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  14%,
+  100% {
     opacity: 1;
     transform: none;
   }

@@ -76,7 +76,13 @@ check("closed combobox reports collapsed", (await themes.getAttribute("aria-expa
 await themes.press("Enter");
 await page.waitForTimeout(200);
 check("Enter expands it", (await themes.getAttribute("aria-expanded")) === "true");
-check("focus stays on the trigger", await themes.evaluate((el) => el === document.activeElement));
+
+// A long list opens with a filter box, and the box takes focus so you can
+// simply start typing. A short one has no box and keeps focus on the trigger;
+// both are checked, because they are different contracts.
+const filter = page.getByRole("searchbox", { name: /^Search all themes/i });
+check("a long list offers a filter box", (await filter.count()) === 1);
+check("the filter box takes focus", await filter.evaluate((el) => el === document.activeElement));
 
 const first = await themes.getAttribute("aria-activedescendant");
 await themes.press("ArrowDown");
@@ -105,21 +111,60 @@ const clipped = await page.evaluate(() => {
 });
 check("the popup escapes the scrolling rail", clipped === "clear", clipped);
 
-// --- typeahead, the way a native select does it ----------------------------
-await themes.press("n");
-await page.waitForTimeout(120);
-const typed = await page.evaluate(
-  (id) => document.getElementById(id!)?.textContent?.trim() ?? "",
-  await themes.getAttribute("aria-activedescendant"),
+// --- filtering, which is what a 65-item list needs -------------------------
+const all = await page.getByRole("option").count();
+await filter.fill("mocha");
+await page.waitForTimeout(220);
+const hits = (await page.getByRole("option").allTextContents()).map((t) => t.trim());
+check("the filter narrows the list", hits.length > 0 && hits.length < all, `${all} -> ${hits.length}`);
+check(
+  "it matches inside a name, not just the start",
+  hits.every((h) => h.toLowerCase().includes("mocha")),
+  hits.slice(0, 3).join(", "),
 );
-check("typing jumps to a matching option", typed.toLowerCase().startsWith("n"), typed.slice(0, 40));
+
+await filter.fill("zzzzzz");
+await page.waitForTimeout(220);
+check(
+  "a filter matching nothing says so",
+  ((await page.locator(".listbox-popup p").textContent()) ?? "").includes("Nothing matches"),
+);
+await filter.fill("");
+await page.waitForTimeout(220);
+check("clearing the filter restores every option", (await page.getByRole("option").count()) === all);
 
 // --- Escape closes and returns focus --------------------------------------
-await themes.press("Escape");
+await filter.press("Escape");
 await page.waitForTimeout(200);
 check("Escape collapses it", (await themes.getAttribute("aria-expanded")) === "false");
 check("Escape returns focus to the trigger", await themes.evaluate((el) => el === document.activeElement));
 check("no popup left open", (await page.locator(".listbox-popup:popover-open").count()) === 0);
+
+// --- a short list keeps the old contract -----------------------------------
+// Adding a filter box to the long lists must not have changed the short ones:
+// no box, focus on the trigger, and type-ahead that jumps by first letter.
+await page.getByRole("tab", { name: "Editor" }).click();
+await page.waitForTimeout(300);
+const editors = page.getByRole("combobox", { name: /looks like/i });
+await editors.focus();
+await editors.press("Enter");
+await page.waitForTimeout(200);
+check("a short list has no filter box", (await page.getByRole("searchbox").count()) === 0);
+check("focus stays on the trigger", await editors.evaluate((el) => el === document.activeElement));
+await editors.press("n");
+await page.waitForTimeout(150);
+const jumped = await page.evaluate(
+  (id) => document.getElementById(id!)?.textContent?.trim() ?? "",
+  await editors.getAttribute("aria-activedescendant"),
+);
+check("typing jumps to a matching option", jumped.toLowerCase().startsWith("n"), jumped.slice(0, 40));
+await editors.press("Escape");
+await page.waitForTimeout(200);
+check("Escape returns focus to the short list's trigger", await editors.evaluate((el) => el === document.activeElement));
+await page.getByRole("tab", { name: "Type" }).click();
+await page.waitForTimeout(300);
+await page.getByRole("button", { name: /^All \d+$/ }).click();
+await page.waitForTimeout(300);
 
 // --- Enter commits a choice, and the picture changes -----------------------
 const before = await page.evaluate(

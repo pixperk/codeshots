@@ -32,6 +32,7 @@ import {
 } from "@/lib/themes";
 import {
   Field,
+  ListInput,
   Section,
   Segmented,
   Slider,
@@ -896,6 +897,8 @@ function PanesPanel({
         }
       >
         <Listbox
+          // 242 of them. Walking that with arrow keys is not a design.
+          searchable
           label="Language"
           value={active.lang}
           hint={
@@ -928,21 +931,13 @@ function PanesPanel({
           maxLength={120}
           onChange={(title) => updatePane(active.id, { title })}
         />
-        <TextInput
+        <ListInput
           label="Other tabs"
-          value={active.ghostTabs.join(", ")}
+          value={active.ghostTabs}
           placeholder="client.ts, index.ts"
           mono
           maxLength={200}
-          onChange={(v) =>
-            updatePane(active.id, {
-              ghostTabs: v
-                .split(",")
-                .map((t) => t.trim())
-                .filter(Boolean)
-                .slice(0, 6),
-            })
-          }
+          onChange={(tabs) => updatePane(active.id, { ghostTabs: tabs.slice(0, 6) })}
         />
         <TextInput
           label="Caption"
@@ -1103,6 +1098,9 @@ function TypePanel({
           </div>
         ) : showAll ? (
           <Listbox
+            // Sixty-five, and the useful ones are findable by family rather
+            // than by first letter: "catppuccin", "rose", "light".
+            searchable
             label={`All themes (${everything.length})`}
             value={snippet.theme}
             maxHeight={360}

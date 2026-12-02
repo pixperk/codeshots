@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 
 /**
  * The studio's control vocabulary.
@@ -253,4 +253,73 @@ export function Swatch({
       {children}
     </button>
   );
+}
+
+/**
+ * A text field holding a comma-separated list.
+ *
+ * It has to keep what you typed, not what the list currently parses to.
+ * Rendering `value.join(", ")` straight back into the input meant the comma
+ * was eaten the instant it was typed: "main.go," parses to one item, which
+ * joins back to "main.go", and the next keystroke landed against that —
+ * "main.go, job.go" came out as "main.gojob.go".
+ *
+ * So the field owns the raw text while you are editing it and reports the
+ * parsed list as it goes. The text is only re-seeded from outside when the
+ * list genuinely changed somewhere else — a preset, an undo, a language swap
+ * that rewrote every extension — and not when the change is the echo of your
+ * own keystroke coming back.
+ */
+export function ListInput({
+  label,
+  value,
+  onChange,
+  placeholder,
+  mono = false,
+  maxLength,
+}: {
+  label: string;
+  value: string[];
+  onChange: (v: string[]) => void;
+  placeholder?: string;
+  mono?: boolean;
+  maxLength?: number;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(() => value.join(", "));
+  const [seen, setSeen] = useState(value);
+
+  // Adjusting state when a prop changes, done during render as React
+  // documents, rather than in an effect that would paint the stale text first.
+  if (seen !== value) {
+    setSeen(value);
+    if (parseList(draft).join("\u0000") !== value.join("\u0000")) setDraft(value.join(", "));
+  }
+
+  return (
+    <Field label={label} htmlFor={id}>
+      <input
+        id={id}
+        type="text"
+        value={draft}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          onChange(parseList(e.target.value));
+        }}
+        onBlur={() => setDraft(parseList(draft).join(", "))}
+        className={`w-full rounded-md border border-stage-rule bg-stage-raised px-2.5 py-2 text-[13px] text-stage-ink outline-none placeholder:text-stage-graphite/70 focus-visible:border-stage-ink/40 ${
+          mono ? "font-mono" : ""
+        }`}
+      />
+    </Field>
+  );
+}
+
+function parseList(text: string): string[] {
+  return text
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
 }

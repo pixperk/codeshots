@@ -191,51 +191,6 @@ export function Studio() {
 
   // --- Formatting ----------------------------------------------------------
 
-  /**
-   * Format a pane as a given language, moving the pane to it if need be.
-   *
-   * Used both for the ordinary path and for the second attempt after the first
-   * language failed to parse. When it is a second attempt it says so, because
-   * silently changing the language on somebody and then reprinting their file
-   * is two surprises at once.
-   */
-  const formatAs = useCallback(
-    async (pane: Pane, lang: string, corrected: boolean) => {
-      setBusy("Formatting");
-      const result = await formatCode(pane.code, lang, { indent: snippet.tabSize });
-      setBusy(null);
-
-      if (!result.ok) {
-        say(
-          result.reason === "unsupported"
-            ? `No formatter parses ${languageLabel(lang)}.`
-            : `${result.tool} could not parse this: ${result.message}`,
-          "warn",
-        );
-        return;
-      }
-
-      const patch: Partial<Pane> = { ...forLanguage(pane, lang) };
-      if (result.changed) patch.code = result.code;
-      updatePane(pane.id, patch, { coalesce: false });
-
-      const was = languageLabel(pane.lang);
-      const now = languageLabel(lang);
-      if (corrected) {
-        say(
-          result.changed
-            ? `That is ${now}, not ${was}. Switched, and reprinted with ${result.tool}.`
-            : `That is ${now}, not ${was}. Switched. ${result.tool} found nothing to change.`,
-        );
-      } else if (result.changed) {
-        say(`Reprinted with ${result.tool}.`);
-      } else {
-        say(`${result.tool} found nothing to change. It was already clean.`);
-      }
-    },
-    [snippet.tabSize, updatePane, say],
-  );
-
   const runFormat = useCallback(async () => {
     const pane = activePane;
     if (!pane) return;
@@ -251,18 +206,58 @@ export function Studio() {
      * person is owed that answer rather than a parse error about their own
      * correct file.
      */
-    const second = (): string | null => {
+    const second = (): string[] => {
       const d = detectLanguage(pane.code);
-      return d.confidence >= 0.45 && d.lang !== pane.lang && formatterFor(d.lang) ? d.lang : null;
+      /*
+       * A much weaker bar than the one paste detection uses, and deliberately.
+       *
+       * Paste detection is a guess made against no evidence, so it has to be
+       * confident before it overrules you. This runs only after the formatter
+       * has refused to parse the file, which is hard evidence that the
+       * language on record is wrong — so the question is no longer "am I sure
+       * enough to change this" but "is there anything better than the thing
+       * that just failed". Almost anything is.
+       *
+       * The runners-up are tried too. Detection reports them precisely because
+       * its first choice is not always right, and when the first choice has no
+       * formatter the second one often does.
+       */
+      return [d.lang, ...d.alternatives].filter((lang) => lang !== pane.lang && formatterFor(lang));
+    };
+
+    /**
+     * Try each candidate until one parses, and say nothing unless one does.
+     *
+     * A retry that announces its own failure is worse than no retry: the
+     * person asked to format TypeScript and would be told that Go could not
+     * be parsed either, about a language they never chose. So a failed guess
+     * is discarded in silence and the original complaint stands.
+     */
+    const retry = async (): Promise<boolean> => {
+      for (const lang of second()) {
+        const attempt = await formatCode(pane.code, lang, { indent: snippet.tabSize });
+        if (!attempt.ok) continue;
+
+        const patch: Partial<Pane> = { ...forLanguage(pane, lang) };
+        if (attempt.changed) patch.code = attempt.code;
+        updatePane(pane.id, patch, { coalesce: false });
+        say(
+          attempt.changed
+            ? `That is ${languageLabel(lang)}, not ${languageLabel(pane.lang)}. Switched, and reprinted with ${attempt.tool}.`
+            : `That is ${languageLabel(lang)}, not ${languageLabel(pane.lang)}. Switched; ${attempt.tool} found nothing to change.`,
+        );
+        return true;
+      }
+      return false;
     };
 
     if (!formatterFor(pane.lang)) {
-      const guess = second();
-      if (!guess) {
+      setBusy("Formatting");
+      const rescued = await retry();
+      setBusy(null);
+      if (!rescued) {
         say(`No formatter parses ${languageLabel(pane.lang)}, so the code is left as you pasted it.`, "warn");
-        return;
       }
-      await formatAs(pane, guess, true);
       return;
     }
 
@@ -271,15 +266,38 @@ export function Studio() {
     setBusy(null);
 
     if (!result.ok) {
-      const guess = second();
-      if (guess) {
-        await formatAs(pane, guess, true);
+      setBusy("Formatting");
+      const rescued = await retry();
+      setBusy(null);
+      if (rescued) return;
+
+      /*
+       * Nothing could parse it, so say which of the two reasons it is.
+       *
+       * When detection is confident about a language that simply has no
+       * formatter here — Rust, Swift, Kotlin — complaining that the *current*
+       * language could not be parsed sends people to change a setting that
+       * will not help. Naming the language it actually looks like, and saying
+       * there is no formatter for it, is the end of the matter.
+       */
+      const looksLike = detectLanguage(pane.code);
+      if (looksLike.confidence >= 0.45 && looksLike.lang !== pane.lang && !formatterFor(looksLike.lang)) {
+        say(
+          `This looks like ${languageLabel(looksLike.lang)}, and no formatter here parses it. The code is left as you wrote it.`,
+          "warn",
+        );
         return;
       }
+
       say(
         result.reason === "unsupported"
           ? `No formatter parses ${languageLabel(pane.lang)}.`
-          : `${result.tool} could not parse this: ${result.message}`,
+          : // Naming the language is the whole point of the message. "'(' expected"
+            // tells you nothing on its own; "could not parse this as TypeScript"
+            // tells you to go and change the language, which is the fix.
+            `${result.tool} could not parse this as ${languageLabel(pane.lang)}. If it is not ${languageLabel(
+              pane.lang,
+            )}, set the language under Panes.`,
         "warn",
       );
       return;
@@ -290,7 +308,7 @@ export function Studio() {
     }
     updatePane(pane.id, { code: result.code }, { coalesce: false });
     say(`Reprinted with ${result.tool}.`);
-  }, [activePane, snippet.tabSize, updatePane, say, formatAs]);
+  }, [activePane, snippet.tabSize, updatePane, say]);
 
   // --- Export --------------------------------------------------------------
   const doExport = useCallback(async () => {
