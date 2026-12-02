@@ -22,6 +22,9 @@ const FILES = [
   ["@wasm-fmt/zig_fmt/zig_fmt.wasm", "zig_fmt.wasm"],
   ["@wasm-fmt/taplo_fmt/taplo_fmt_bg.wasm", "taplo_fmt.wasm"],
   ["@wasm-fmt/dart_fmt/dart_fmt.wasm", "dart_fmt.wasm"],
+  // Brotli-compressed, and stays that way: the package decompresses it in the
+  // browser, and six megabytes of wasm is not something to send uncompressed.
+  ["@scalar/rust-fmt/rust_fmt.wasm.br", "rust_fmt.wasm.br"],
 ];
 
 const out = resolve(root, "public/wasm");

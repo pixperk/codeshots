@@ -33,7 +33,8 @@ export type FormatterId =
   | "lua"
   | "zig"
   | "taplo"
-  | "dart";
+  | "dart"
+  | "rustfmt";
 
 export type LanguageMeta = {
   /** Shiki grammar id. */
@@ -60,7 +61,7 @@ export const FEATURED: LanguageMeta[] = [
   { id: "jsx", label: "JSX", ext: ["jsx"], formatter: "prettier-babel", rank: 4 },
   { id: "python", label: "Python", ext: ["py"], formatter: "ruff", rank: 5 },
   { id: "go", label: "Go", ext: ["go"], formatter: "gofmt", rank: 6 },
-  { id: "rust", label: "Rust", ext: ["rs"], rank: 7 },
+  { id: "rust", label: "Rust", ext: ["rs"], formatter: "rustfmt", rank: 7 },
   { id: "json", label: "JSON", ext: ["json"], formatter: "prettier-json", rank: 8 },
   { id: "html", label: "HTML", ext: ["html"], formatter: "prettier-html", rank: 9 },
   { id: "css", label: "CSS", ext: ["css"], formatter: "prettier-css", rank: 10 },

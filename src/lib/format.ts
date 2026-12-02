@@ -71,6 +71,7 @@ export const TOOL_NAMES: Record<FormatterId, string> = {
   zig: "zig fmt",
   taplo: "Taplo",
   dart: "dart format",
+  rustfmt: "rustfmt",
 };
 
 export function formatterFor(langId: string): FormatterId | undefined {
@@ -194,6 +195,54 @@ async function ruff(): Promise<(code: string, opts: FormatOptions) => string> {
       indent_width: opts.indent,
       line_width: opts.printWidth,
       quote_style: opts.singleQuote ? "single" : "double",
+    });
+}
+
+/**
+ * rustfmt, the real one, compiled to wasm.
+ *
+ * The odd one out in two ways, both worth knowing about.
+ *
+ * It is the only formatter here that is asynchronous at the point of use. The
+ * `@wasm-fmt` family instantiate once and then format synchronously; this one
+ * runs rustfmt under a WASI shim and hands back a promise every time.
+ *
+ * And it is the only artifact served compressed. The wasm is about six
+ * megabytes, which is far too much to send as-is, so the package ships it
+ * brotli-compressed at 1.3MB and decompresses it in the browser. That is still
+ * the largest thing this product can download, which is why — like every other
+ * formatter here — it is fetched the first time somebody formats Rust and
+ * never before.
+ */
+type RustFmt = {
+  /** The browser build's `init`, which takes the artifact's URL. */
+  init: (options?: { url?: string }) => Promise<void>;
+  format: (source: string, options?: Record<string, unknown>) => Promise<string>;
+};
+
+async function rustfmt(): Promise<(code: string, opts: FormatOptions) => Promise<string>> {
+  const fmt = await once("rustfmt", async () => {
+    /*
+     * Cast, because the package has two builds and TypeScript is looking at
+     * the wrong one. Its `exports` map carries a `browser` condition, so a
+     * bundler building for the browser takes `index.browser.js` — whose `init`
+     * accepts the artifact URL — while `tsc` resolves the default condition,
+     * where `init` takes nothing. The shape below is the browser build's, and
+     * the browser build is what actually runs here.
+     */
+    const m = (await import("@scalar/rust-fmt")) as unknown as RustFmt;
+    await m.init({ url: "/wasm/rust_fmt.wasm.br" });
+    return m;
+  });
+  return (code, opts) =>
+    fmt.format(code, {
+      tabSpaces: opts.indent,
+      hardTabs: opts.useTabs,
+      maxWidth: opts.printWidth,
+      // 2015 is rustfmt's own default and nobody writes 2015 Rust any more:
+      // without this, `async`, `await` and `dyn` are parse errors.
+      edition: "2021",
+      styleEdition: "2021",
     });
 }
 
@@ -333,6 +382,9 @@ export async function formatCode(
           break;
         case "dart":
           out = (await dart())(code);
+          break;
+        case "rustfmt":
+          out = await (await rustfmt())(code, opts);
           break;
         case "sql":
           out = await sql(code, langId, opts);

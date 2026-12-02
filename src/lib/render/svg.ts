@@ -649,6 +649,19 @@ function tabStrip(group: GroupBox, snippet: Snippet, p: ChromePalette): string {
     ...group.pane.ghostTabs.map((t) => ({ name: t, active: false })),
   ];
 
+  /*
+   * A terminal pane gets a panel header, not a file tab.
+   *
+   * It was being drawn exactly like an open file: a language icon beside the
+   * name and a close cross on the right. Neither belongs — a shell session has
+   * no file type to show an icon for, and the cross is the editor's "close
+   * this file", which is not a thing you do to the terminal you are watching
+   * a build in. What a real editor draws here is a prompt glyph and a name.
+   */
+  const isTerminal = group.pane.kind === "terminal";
+  const showIcons = style.tabIcons && !isTerminal;
+  const showClose = style.tabClose && !touch && !isTerminal;
+
   const ms = fs * 1.05;
   const radius = h * style.tabRadius;
   const slant = h * style.tabSlant;
@@ -656,8 +669,8 @@ function tabStrip(group: GroupBox, snippet: Snippet, p: ChromePalette): string {
 
   let tx = box.x;
   for (const tab of tabs) {
-    const iconW = style.tabIcons ? ms + fs * 0.6 : 0;
-    const w = Math.ceil(iconW + tab.name.length * fs * 0.54 + fs * (style.tabClose && !touch ? 2.6 : 1.9));
+    const iconW = showIcons || isTerminal ? ms + fs * 0.6 : 0;
+    const w = Math.ceil(iconW + tab.name.length * fs * 0.54 + fs * (showClose ? 2.6 : 1.9));
     if (tx + w > box.x + box.w) break;
 
     // The tab's own shape. Sublime leans its sides; JetBrains rounds the top;
@@ -695,7 +708,19 @@ function tabStrip(group: GroupBox, snippet: Snippet, p: ChromePalette): string {
     }
 
     const labelX = tx + fs * 0.85 + iconW;
-    if (style.tabIcons) {
+    if (isTerminal) {
+      // A chevron and an underscore: the prompt, which is what a terminal has
+      // instead of a file type.
+      const gx = tx + fs * 0.85;
+      const gy = box.y + (h - ms) / 2;
+      out.push(
+        `<path d="M ${n(gx + ms * 0.16)} ${n(gy + ms * 0.26)} l ${n(ms * 0.3)} ${n(ms * 0.24)} l ${n(
+          -ms * 0.3,
+        )} ${n(ms * 0.24)} M ${n(gx + ms * 0.56)} ${n(gy + ms * 0.76)} h ${n(ms * 0.3)}" fill="none" stroke="${
+          tab.active ? p.tabActiveFg : p.tabInactiveFg
+        }" stroke-opacity="0.85" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`,
+      );
+    } else if (showIcons) {
       out.push(markGlyph(iconFor(tab.name, group.pane.lang), tx + fs * 0.85, box.y + (h - ms) / 2, ms, !tab.active));
     }
     out.push(
@@ -710,7 +735,7 @@ function tabStrip(group: GroupBox, snippet: Snippet, p: ChromePalette): string {
 
     // A cross on the active tab, a dot on the rest: an editor's way of saying
     // which files have unsaved changes.
-    if (style.tabClose && !touch) {
+    if (showClose) {
       const cx = tx + w - fs * 1.1;
       const cyy = box.y + h / 2;
       if (tab.active) {

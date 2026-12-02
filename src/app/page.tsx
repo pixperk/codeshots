@@ -301,8 +301,26 @@ function EditorTile({ id, title, note }: { id: Parameters<typeof Showcase>[0]["i
 
 function Tile({ id, title, body }: { id: Parameters<typeof Showcase>[0]["id"]; title: string; body: string }) {
   return (
-    <figure className="m-0 min-w-0">
-      <Showcase id={id} label={title} className="overflow-hidden rounded-xl border border-rule bg-ink p-3" />
+    /*
+     * Same fixed box as the editor tiles, for the same reason and one more.
+     *
+     * These renders are wildly different shapes — a laptop is nearly twice as
+     * wide as it is tall, a stacked terminal is nearly square — so left to
+     * size themselves one tile came out a third of the height of the other.
+     * The captions then sat two hundred pixels apart and the pair read as two
+     * unrelated things that happened to be next to each other, rather than as
+     * two features of the same product.
+     *
+     * The box also fixes the scale. A wide render fitted into a tall box ends
+     * up tiny while a square one fills it, which is why the laptop was
+     * illegible beside a terminal drawn at full size.
+     */
+    <figure className="m-0 flex min-w-0 flex-col">
+      <Showcase
+        id={id}
+        label={title}
+        className="h-[clamp(220px,26vw,330px)] overflow-hidden rounded-xl border border-rule bg-ink p-3"
+      />
       <figcaption className="mt-3">
         <h3 className="text-section font-semibold">{title}</h3>
         <p className="mt-1 text-support text-graphite">{body}</p>
