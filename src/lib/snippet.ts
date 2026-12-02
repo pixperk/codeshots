@@ -8,7 +8,7 @@ import { DEFAULT_THEME } from "./themes";
 /** Per-line emphasis. One line holds at most one of these. */
 export type LineMark = "focus" | "add" | "remove" | "warn";
 
-export type Frame = "auto" | "16:9" | "4:3" | "1:1" | "1.91:1" | "3:4";
+export type Frame = "auto" | "16:9" | "4:3" | "1:1" | "1.91:1" | "4:5" | "3:4" | "9:16";
 
 /** OS window controls drawn in the title bar. */
 export type WindowFrame = "none" | "mac" | "win";
@@ -379,7 +379,12 @@ export const FRAME_RATIOS: Record<Exclude<Frame, "auto">, number> = {
   "4:3": 4 / 3,
   "1:1": 1,
   "1.91:1": 1.91,
+  // 1080×1350. The portrait feed shape on Instagram, LinkedIn and Facebook,
+  // and the one size every current guide names as the most versatile.
+  "4:5": 4 / 5,
   "3:4": 3 / 4,
+  // 1080×1920, for a story or a reel.
+  "9:16": 9 / 16,
 };
 
 export const MARK_CYCLE: Array<LineMark | undefined> = [undefined, "focus", "add", "remove", "warn"];
@@ -417,172 +422,393 @@ export type Preset = {
   label: string;
   note: string;
   apply: Partial<Snippet>;
+  /**
+   * Applied to every pane, over the top of whatever is in them.
+   *
+   * Some looks are not expressible as window chrome. A terminal is not an
+   * editor with the furniture switched off — it is a different kind of pane,
+   * with no line numbers, no indent guides and a shell session in it rather
+   * than a file. Never carries `code`: the whole point of a preset is that it
+   * restyles what you already pasted.
+   */
+  pane?: Omit<Partial<Pane>, "code" | "id">;
 };
+
+/**
+ * Every key a preset is responsible for.
+ *
+ * Presets used to set only the keys each one cared about, which meant they
+ * leaked into each other: Docs turned the canvas to paper, and the next
+ * preset, having no opinion about backgrounds, left it there — so "Social
+ * post" came out as big type on notepaper. A preset is a complete answer to
+ * "what should this picture look like", so each one states the whole answer,
+ * and `base` is the list it has to answer.
+ *
+ * That includes the theme. An earlier version left it out, on the grounds
+ * that a theme is a choice people make for themselves — but four of these
+ * looks are colour stories that only work on a particular theme, and the
+ * moment one of them set a light theme, every preset after it inherited it.
+ * Half the list came out light and there was no way back except picking a
+ * theme by hand. Either all of them state it or none can, and "none" would
+ * mean no Docs, no Blueprint, no Print and no Glass. So all of them state it.
+ *
+ * The typeface and the editor are still left out: no look here depends on
+ * them, so there is nothing to be gained by overwriting what you chose.
+ */
+function base(over: Partial<Snippet>): Partial<Snippet> {
+  return {
+    theme: DEFAULT_THEME,
+    background: DEFAULT_BACKGROUND,
+    frame: "mac",
+    tabs: false,
+    sidebar: false,
+    activityBar: false,
+    statusBar: false,
+    breadcrumbs: false,
+    minimap: false,
+    lineNumbers: true,
+    indentGuides: true,
+    radius: 12,
+    shadow: 2,
+    padding: 56,
+    fontSize: 14,
+    lineHeight: 1.6,
+    device: "none",
+    shell: "silver",
+    tilt: "flat",
+    rotate: 0,
+    reflection: 0,
+    glass: 0,
+    light: 0,
+    grain: 0,
+    vignette: 0,
+    shape: "auto",
+    inset: true,
+    langBadge: false,
+    ...over,
+  };
+}
 
 export const PRESETS: Preset[] = [
   {
     id: "editor",
     label: "Editor capture",
     note: "Looks like a screenshot of the real thing. Tabs, tree, status bar.",
-    apply: {
-      frame: "mac",
+    apply: base({
       tabs: true,
       sidebar: true,
       activityBar: true,
       statusBar: true,
       breadcrumbs: true,
       minimap: true,
-      lineNumbers: true,
-      indentGuides: true,
       radius: 10,
       shadow: 3,
       padding: 64,
       fontSize: 13,
-      device: "none",
-      tilt: "flat",
-      inset: true,
-    },
+    }),
   },
   {
     id: "thread",
     label: "Social post",
-    note: "Big type, no clutter. Reads at feed size on a phone.",
-    apply: {
-      frame: "mac",
-      tabs: false,
-      sidebar: false,
-      activityBar: false,
-      statusBar: false,
-      breadcrumbs: false,
-      minimap: false,
+    // No forced aspect ratio here, deliberately. Every feed shows a code image
+    // between about 2:1 and 3:4 without cropping it, and forcing a shape on a
+    // near-square window cannot make the window bigger — it can only add dead
+    // canvas down the sides. Shape is a control of its own for anyone who
+    // needs an exact 16:9 or 1:1; a preset's job is the look.
+    note: "Big type, no clutter, deep colour. Reads at feed size on a phone.",
+    apply: base({
+      background: "horizon-dusk",
+      radius: 14,
+      padding: 64,
+      fontSize: 17,
+      lineHeight: 1.65,
       lineNumbers: false,
       indentGuides: false,
-      radius: 14,
-      shadow: 2,
-      padding: 60,
-      fontSize: 17,
-      lineHeight: 1.62,
-      device: "none",
-      tilt: "flat",
-      reflection: 0,
-    },
+      shadow: 3,
+      light: 0.45,
+      vignette: 0.12,
+    }),
   },
   {
     id: "docs",
     label: "Docs",
     note: "A light, quiet block that sits inside a written page.",
-    apply: {
+    apply: base({
       theme: "github-light-default",
       background: "paper",
       frame: "none",
       tabs: true,
-      sidebar: false,
-      activityBar: false,
-      statusBar: false,
-      breadcrumbs: false,
-      minimap: false,
-      lineNumbers: true,
-      indentGuides: true,
       radius: 8,
       shadow: 1,
       padding: 28,
-      fontSize: 14,
-      device: "none",
-      tilt: "flat",
-      reflection: 0,
       inset: false,
-    },
+    }),
   },
   {
     id: "slide",
     label: "Slide",
     note: "16:9, generous margins, sized to be read from the back row.",
-    apply: {
+    apply: base({
       shape: "16:9",
-      frame: "mac",
-      tabs: false,
-      sidebar: false,
-      statusBar: false,
-      breadcrumbs: false,
-      minimap: false,
-      activityBar: false,
-      lineNumbers: false,
       padding: 80,
       fontSize: 18,
       lineHeight: 1.7,
       shadow: 3,
-      device: "none",
-      tilt: "flat",
-    },
+      lineNumbers: false,
+    }),
   },
   {
-    id: "bare",
-    label: "Bare",
-    note: "Code and nothing else, on a transparent canvas.",
-    apply: {
+    id: "terminal",
+    label: "Terminal",
+    note: "A shell session: no line numbers, no gutter, just the prompt.",
+    apply: base({
+      theme: "vesper",
+      background: "ink",
+      tabs: true,
+      lineNumbers: false,
+      indentGuides: false,
+      radius: 10,
+      shadow: 3,
+      padding: 52,
+      fontSize: 14,
+      lineHeight: 1.55,
+    }),
+    /*
+     * Only the kind. Nothing else.
+     *
+     * This briefly also set the language to `shellsession` and the file name
+     * to `zsh`, which looked right for exactly as long as the Terminal preset
+     * was selected. Those are facts about your content, not about the look, so
+     * overwriting them destroyed something a preset has no business touching —
+     * and because the other presets had no opinion about file names, every
+     * window after it was still called `zsh` and still highlighted as shell.
+     * The kind is enough: it takes the gutter and the indent guides away,
+     * which is the whole visual difference between an editor and a terminal.
+     */
+    pane: { kind: "terminal" },
+  },
+  {
+    id: "vim-ninja",
+    label: "Vim Ninja",
+    /*
+     * "Vim ninja" is not a formal term — it is what the Vim community calls
+     * somebody fluent enough to edit, in their own words, "like lightning
+     * without ever leaving the home row". It is a compliment about speed and
+     * about never reaching for the mouse.
+     *
+     * So this preset removes everything a mouse would be for. No tab strip to
+     * click, no file tree, no minimap to drag, no traffic lights, no window at
+     * all. What is left is what Neovim actually puts on screen: relative line
+     * numbers with the absolute one on the cursor line, tildes past the end of
+     * the buffer, and a powerline statusline with the mode in the first block.
+     */
+    note: "Neovim as it really looks: relative numbers, tildes, a modeline. No mouse anywhere.",
+    apply: base({
+      editor: "neovim",
+      theme: "gruvbox-dark-medium",
+      background: "ink",
       frame: "none",
       tabs: false,
       sidebar: false,
       activityBar: false,
-      statusBar: false,
-      breadcrumbs: false,
       minimap: false,
+      breadcrumbs: false,
+      // The statusline is the modeline, and the relative numbers are the
+      // single most recognisable thing about a Vim window. Both stay.
+      statusBar: true,
+      lineNumbers: true,
+      indentGuides: false,
+      radius: 8,
+      shadow: 2,
+      padding: 48,
+      fontSize: 14,
+      lineHeight: 1.55,
+      inset: false,
+    }),
+  },
+  {
+    id: "glass",
+    label: "Glass",
+    // The second preset that names a theme, for the same reason Docs does:
+    // the whole effect is a colour story. Frosting a near-black window over a
+    // near-black canvas transmits nothing — the alpha is applied, and there is
+    // simply nothing behind it to see. It needs a bright canvas and a light
+    // window before anyone can tell the glass is there at all.
+    note: "The canvas showing through a frosted window, lit from one side.",
+    apply: base({
+      theme: "github-light-default",
+      background: "ribbon-day",
+      glass: 0.5,
+      light: 0.7,
+      lightAngle: 35,
+      grain: 0.16,
+      vignette: 0.18,
+      radius: 18,
+      shadow: 3,
+      padding: 76,
+      fontSize: 15,
+      tabs: true,
+    }),
+  },
+  {
+    id: "perspective",
+    label: "Perspective",
+    // The one preset that uses the stage rather than the window. Everything
+    // else here is a flat picture of an editor; this one puts the editor on a
+    // surface, which is what the tilt and the reflection were built for.
+    note: "Laid back on a surface, with the window reflected in it.",
+    apply: base({
+      background: "horizon-deep",
+      tilt: "desk",
+      rotate: -3,
+      reflection: 0.3,
+      tabs: true,
+      radius: 12,
+      shadow: 3,
+      padding: 80,
+      fontSize: 14,
+      light: 0.5,
+      vignette: 0.22,
+    }),
+  },
+  {
+    id: "blueprint",
+    label: "Blueprint",
+    // Ruled paper, a flat window and no shadow at all. Reads as a diagram
+    // rather than as a screenshot, which is what you want beside prose that
+    // is explaining the code rather than showing it off.
+    note: "Flat on ruled paper. For code being explained, not shown off.",
+    apply: base({
+      theme: "github-light-default",
+      background: "graph-light",
+      frame: "none",
+      lineNumbers: true,
+      indentGuides: true,
+      radius: 4,
+      shadow: 0,
+      padding: 40,
+      fontSize: 14,
+      inset: false,
+    }),
+  },
+  {
+    id: "neon",
+    label: "Neon",
+    note: "Hard light, deep colour, a heavy edge. Made to stop a scroll.",
+    apply: base({
+      theme: "synthwave-84",
+      background: "bloom-violet",
+      radius: 16,
+      shadow: 3,
+      padding: 72,
+      fontSize: 16,
+      lineHeight: 1.65,
       lineNumbers: false,
       indentGuides: false,
-      background: "none",
-      padding: 0,
-      radius: 0,
+      light: 0.95,
+      lightAngle: 310,
+      vignette: 0.42,
+      grain: 0.1,
+    }),
+  },
+  {
+    id: "print",
+    label: "Print",
+    // Paper stock rather than a canvas colour: the grain is the point, so the
+    // window is flat and frameless and gets out of its way.
+    note: "Newsprint and ink. A code block in something that was printed.",
+    apply: base({
+      theme: "github-light-default",
+      background: "newsprint",
+      frame: "none",
+      tabs: false,
+      lineNumbers: false,
+      indentGuides: false,
+      radius: 2,
       shadow: 0,
-      device: "none",
-      tilt: "flat",
-      reflection: 0,
+      padding: 48,
+      fontSize: 15,
+      lineHeight: 1.7,
+      grain: 0.3,
       inset: false,
-    },
+    }),
+  },
+  {
+    id: "minimal",
+    label: "Minimal",
+    note: "No window, no numbers. A soft gradient and the code on it.",
+    apply: base({
+      background: "graphite",
+      frame: "none",
+      tabs: false,
+      lineNumbers: false,
+      indentGuides: false,
+      radius: 16,
+      shadow: 2,
+      padding: 72,
+      fontSize: 16,
+      lineHeight: 1.7,
+      inset: false,
+    }),
   },
   {
     id: "desk",
     label: "On a laptop",
     note: "The editor filling a laptop screen, with a reflection under it.",
-    apply: {
+    apply: base({
       device: "laptop",
-      shell: "silver",
-      tilt: "flat",
-      rotate: 0,
       reflection: 0.22,
-      frame: "mac",
       tabs: true,
       sidebar: true,
       activityBar: true,
       statusBar: true,
-      breadcrumbs: false,
       minimap: true,
-      lineNumbers: true,
       padding: 72,
       radius: 8,
       shadow: 3,
       fontSize: 12,
-    },
+    }),
+  },
+  {
+    id: "phone",
+    label: "On a phone",
+    // The device decides the rest: `forDevice` drops the desktop chrome, wraps
+    // narrower and sizes the type up, so this only has to say "a phone".
+    note: "A phone screen, held in the frame. The chrome adapts itself.",
+    apply: base({
+      device: "phone",
+      background: "horizon-dawn",
+      reflection: 0.18,
+      padding: 64,
+      shadow: 3,
+    }),
   },
   {
     id: "browser",
     label: "In a browser",
     note: "An address bar on top. For anything that runs on a page.",
-    apply: {
+    apply: base({
       device: "browser",
-      tilt: "flat",
-      frame: "mac",
       tabs: true,
-      sidebar: false,
-      activityBar: false,
-      statusBar: false,
-      breadcrumbs: false,
-      minimap: false,
-      lineNumbers: true,
       padding: 60,
       radius: 11,
       shadow: 3,
       reflection: 0.22,
-      fontSize: 14,
-    },
+    }),
+  },
+  {
+    id: "bare",
+    label: "Bare",
+    note: "Code and nothing else, on a transparent canvas.",
+    apply: base({
+      frame: "none",
+      background: "none",
+      lineNumbers: false,
+      indentGuides: false,
+      padding: 0,
+      radius: 0,
+      shadow: 0,
+      inset: false,
+    }),
   },
 ];

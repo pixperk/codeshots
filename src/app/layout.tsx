@@ -33,7 +33,7 @@ export const SITE = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
   title: {
-    default: "Codeshots — format a code snippet and set it as a sharable image",
+    default: "Codeshots — format a code snippet and set it as a shareable image",
     template: "%s — Codeshots",
   },
   description:
@@ -49,19 +49,56 @@ export const metadata: Metadata = {
     "code image generator",
   ],
   authors: [{ name: SITE.name }],
+
+  /*
+   * The tab icon is the wordmark's own mark.
+   *
+   * Next will serve any `icon.*` it finds in `app/`, which is how a leftover
+   * `favicon.ico` from the starter template ended up representing the product
+   * in every tab and bookmark — an orange arrow that appears nowhere else on
+   * the site. These are generated from the same three crop marks the logo is
+   * drawn with, by `scripts/brand.mts`.
+   */
+  icons: {
+    icon: [
+      { url: "/brand/icon.svg", type: "image/svg+xml" },
+      { url: "/brand/icon.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: [{ url: "/brand/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+
   openGraph: {
     type: "website",
     siteName: SITE.name,
     url: SITE.url,
-    title: "Codeshots — format a code snippet and set it as a sharable image",
+    title: "Codeshots — format a code snippet and set it as a shareable image",
     description:
       "Paste a snippet in any language. Real formatters, VS Code's highlighting, and a vector export that stays sharp at any size.",
+    /*
+     * A real export, not a mock-up.
+     *
+     * The card declared `summary_large_image` and then named no image, so
+     * every link to this site rendered as a bare row of text — the best free
+     * placement there is, spent on nothing. This one is produced by the same
+     * renderer the Save button runs, at the 1200×630 all three networks read,
+     * so the preview is a sample of the output rather than a picture of the
+     * app.
+     */
+    images: [
+      {
+        url: "/brand/og.png",
+        width: 1200,
+        height: 630,
+        alt: "A Codeshots export: a TypeScript retry function in a dark editor window on a blue canvas.",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Codeshots — format a code snippet and set it as a sharable image",
+    title: "Codeshots — format a code snippet and set it as a shareable image",
     description:
       "Paste a snippet in any language. Real formatters, VS Code's highlighting, and a vector export that stays sharp at any size.",
+    images: ["/brand/og.png"],
   },
   robots: { index: true, follow: true },
   alternates: { canonical: "/" },

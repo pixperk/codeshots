@@ -664,10 +664,24 @@
       animation: cs-beat linear both;
       animation-timeline: --stage;
     }
-    .beat-1 { animation-range: contain 2% contain 26%; }
-    .beat-2 { animation-range: contain 26% contain 50%; }
-    .beat-3 { animation-range: contain 50% contain 74%; }
-    .beat-4 { animation-range: contain 74% contain 98%; }
+    /*
+     * The ranges overlap, and that is the whole point.
+     *
+     * They used to be laid end to end — 2–26, 26–50, 50–74, 74–98 — while each
+     * beat faded in over the first fifth of its own range and out over the
+     * last fifth. So at every boundary the outgoing beat had already reached
+     * zero and the incoming one had not started: about a third of a screen of
+     * scrolling with no words on it at all, on a black background. It read as
+     * a page that had failed to load, which is the one thing a landing page
+     * cannot afford to look like.
+     *
+     * Overlapping each range with its neighbour by exactly the length of the
+     * fade turns those gaps into crossfades: something is always legible.
+     */
+    .beat-1 { animation-range: contain 0% contain 30%; }
+    .beat-2 { animation-range: contain 22% contain 52%; }
+    .beat-3 { animation-range: contain 44% contain 74%; }
+    .beat-4 { animation-range: contain 66% contain 100%; }
 
     /* The headline above a stage lifts away as the stage takes over. */
     .stage-lede {
@@ -699,8 +713,8 @@
     opacity: 0;
     transform: translateY(14px);
   }
-  18%,
-  82% {
+  20%,
+  80% {
     opacity: 1;
     transform: none;
   }

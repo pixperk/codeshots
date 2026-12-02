@@ -829,8 +829,9 @@ function codeBody(group: GroupBox, snippet: Snippet, m: Metrics, p: ChromePalett
     );
   });
 
-  // Indent guides: the faint verticals an editor draws every tab stop.
-  if (snippet.indentGuides) {
+  // Indent guides: the faint verticals an editor draws every tab stop. A
+  // terminal draws none — it has no idea what a tab stop means.
+  if (snippet.indentGuides && group.pane.kind !== "terminal") {
     const stop = snippet.tabSize * m.advance;
     lines.forEach((line, i) => {
       const depth = Math.floor(line.indent / snippet.tabSize);
@@ -851,7 +852,7 @@ function codeBody(group: GroupBox, snippet: Snippet, m: Metrics, p: ChromePalett
   // the real number only on the line the cursor is on. Drawing absolute
   // numbers in a Vim window is the giveaway that nobody checked.
   const style = editorStyle(snippet.editor);
-  if (snippet.lineNumbers) {
+  if (snippet.lineNumbers && group.pane.kind !== "terminal") {
     const numX = box.x + group.gutterW - fs * 0.95;
     // The focused line is the cursor; failing that, the middle of the buffer.
     const cursorRow = Math.max(
@@ -899,7 +900,7 @@ function codeBody(group: GroupBox, snippet: Snippet, m: Metrics, p: ChromePalett
     const style = MARK_STYLE[line.mark];
     if (!style.sign) return;
     const y = top + i * m.lineHeight + m.baseline;
-    const x = snippet.lineNumbers ? box.x + fs * 0.6 : box.x + fs * 0.45;
+    const x = snippet.lineNumbers && group.pane.kind !== "terminal" ? box.x + fs * 0.6 : box.x + fs * 0.45;
     out.push(`<text x="${n(x)}" y="${n(y)}" fill="${style.signColor}" fill-opacity="0.9">${esc(style.sign)}</text>`);
   });
 

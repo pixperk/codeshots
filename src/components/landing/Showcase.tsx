@@ -211,6 +211,8 @@ export function Showcase({ id, label, className }: { id: ShowcaseId; label: stri
   }, []);
 
   if (!ready) {
+    // The placeholder has to be the same box as the render it is standing in
+    // for, or the grid reflows under the reader when six of them arrive.
     return <div className={`${className} animate-pulse bg-ink`} aria-hidden style={{ minHeight: 190 }} />;
   }
 

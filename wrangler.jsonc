@@ -10,6 +10,15 @@
   "name": "codeshots",
   "compatibility_date": "2026-12-02",
 
+  // The site's own domain, which is also what `metadataBase` and every
+  // og:image URL point at. Declared here so a deploy attaches it rather than
+  // it having to be re-pointed by hand in the dashboard; the zone has to be on
+  // the same Cloudflare account, which it is.
+  "routes": [
+    { "pattern": "codeshots.app", "custom_domain": true },
+    { "pattern": "www.codeshots.app", "custom_domain": true }
+  ],
+
   "assets": {
     // `next build` writes here because of `output: "export"`.
     "directory": "./out",

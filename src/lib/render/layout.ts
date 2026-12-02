@@ -534,7 +534,11 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
 
       const highest = lines.reduce((m, l) => Math.max(m, l.number ?? 0), 0);
     const gutterDigits = Math.max(2, String(highest).length);
-    const gutterW = snippet.lineNumbers ? Math.round(gutterDigits * advance + fs * 1.9) : 0;
+    // A terminal has no line numbers. Nothing numbers the lines of a shell
+    // session, so a gutter beside one is the single clearest sign that what is
+    // being drawn is a text editor wearing a terminal's colours.
+    const gutterW =
+      snippet.lineNumbers && pane.kind !== "terminal" ? Math.round(gutterDigits * advance + fs * 1.9) : 0;
 
     const codeW = Math.ceil(maxColumns * advance);
     // An editor that fills the rest of the buffer with tildes needs rows to

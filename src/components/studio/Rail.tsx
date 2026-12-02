@@ -19,7 +19,7 @@ import { toolNameFor } from "@/lib/format";
 import { fileMark } from "@/lib/icons";
 import { allLanguages } from "@/lib/languages";
 import { EDITOR_STYLES, editorStyle } from "@/lib/editors";
-import { PRESETS, type Pane, type Snippet, forLanguage } from "@/lib/snippet";
+import { DEFAULT_SNIPPET, PRESETS, type Pane, type Snippet, forLanguage, newPane } from "@/lib/snippet";
 import {
   THEMES,
   THEME_GROUPS,
@@ -42,6 +42,7 @@ import {
 } from "./Controls";
 import { Listbox } from "./Listbox";
 import { ThemeEditor } from "./ThemeEditor";
+import { SnippetCanvas } from "@/components/SnippetCanvas";
 
 export type RailProps = {
   snippet: Snippet;
@@ -59,6 +60,7 @@ export type RailProps = {
 };
 
 const TABS = [
+  { id: "presets", label: "Presets" },
   { id: "look", label: "Look" },
   { id: "stage", label: "Stage" },
   { id: "editor", label: "Editor" },
@@ -77,7 +79,7 @@ type TabId = (typeof TABS)[number]["id"];
  * control reachable from a standing start.
  */
 export function Rail(props: RailProps) {
-  const [tab, setTab] = useState<TabId>("look");
+  const [tab, setTab] = useState<TabId>("presets");
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -121,6 +123,7 @@ export function Rail(props: RailProps) {
         aria-labelledby={`tab-${tab}`}
         className="stage-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
+        {tab === "presets" ? <PresetsPanel {...props} /> : null}
         {tab === "look" ? <LookPanel {...props} /> : null}
         {tab === "stage" ? <StagePanel {...props} /> : null}
         {tab === "editor" ? <EditorPanel {...props} /> : null}
@@ -171,14 +174,103 @@ function themeGroupOf(id: string): (typeof THEME_GROUPS)[number] {
   return (found?.group as (typeof THEME_GROUPS)[number]) ?? "Essential";
 }
 
+
+// ---------------------------------------------------------------------------
+// Presets
+// ---------------------------------------------------------------------------
+
+/**
+ * A short, ordinary piece of code, used for every thumbnail.
+ *
+ * Not the snippet being edited. Fifteen live previews of a forty-line file is
+ * fifteen syntax highlights and fifteen renders between you and a panel you
+ * opened to browse, and the thing being chosen is the look, not the content —
+ * four lines show a wallpaper, a window, a gutter and a tab strip just as well
+ * as forty do, and they show them at a size where you can see them.
+ */
+const PREVIEW_CODE = `export function sum(xs: number[]) {
+  return xs.reduce((a, b) => a + b, 0);
+}`;
+
+function PresetsPanel({ snippet, update, updatePane }: RailProps) {
+  const [applied, setApplied] = useState<string | null>(null);
+
+  // Fifteen renders is too much to put in front of the first paint of a panel.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const schedule =
+      typeof requestIdleCallback === "function" ? requestIdleCallback : (cb: () => void) => setTimeout(cb, 120);
+    const handle = schedule(() => setReady(true));
+    return () => {
+      if (typeof cancelIdleCallback === "function" && typeof handle === "number") cancelIdleCallback(handle);
+    };
+  }, []);
+
+  return (
+    <Section title="Presets">
+      <p className="-mt-1 text-[12px] text-stage-graphite leading-snug">
+        A complete look in one click. Your code, panes and typeface are kept;
+        everything about the picture is replaced.
+      </p>
+
+      <div className="grid grid-cols-2 gap-2">
+        {PRESETS.map((preset) => {
+          const preview: Snippet = {
+            ...DEFAULT_SNIPPET,
+            ...preset.apply,
+            font: snippet.font,
+            editor: snippet.editor,
+            panes: [
+              newPane({
+                lang: "typescript",
+                title: "sum.ts",
+                ghostTabs: [],
+                code: PREVIEW_CODE,
+                ...(preset.pane ?? { kind: "code" }),
+              }),
+            ],
+          };
+
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={applied === preset.id}
+              title={preset.note}
+              onClick={() => {
+                update(preset.apply);
+                const pane = preset.pane ?? { kind: "code" as const };
+                for (const p of snippet.panes) updatePane(p.id, pane);
+                setApplied(preset.id);
+              }}
+              className={`group cursor-pointer overflow-hidden rounded-lg border text-left transition-colors ${
+                applied === preset.id
+                  ? "border-stage-ink/70"
+                  : "border-stage-rule hover:border-stage-ink/40"
+              }`}
+            >
+              <span className="flex h-[88px] items-center justify-center overflow-hidden bg-stage-raised">
+                {ready ? (
+                  <SnippetCanvas snippet={preview} scale="fit" maxScale={1} label="" />
+                ) : null}
+              </span>
+              <span className="block border-stage-rule border-t px-2 py-1.5 text-[12px] text-stage-ink">
+                {preset.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </Section>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Look
 // ---------------------------------------------------------------------------
 
 function LookPanel({ snippet, update, say }: RailProps) {
   const [group, setGroup] = useGroupOf(backgroundGroupOf(snippet.background));
-  const [preset, setPreset] = useState<string | null>(null);
-  const [hovered, setHovered] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const shown = BACKGROUNDS.filter((b) => b.group === group);
 
@@ -217,41 +309,6 @@ function LookPanel({ snippet, update, say }: RailProps) {
 
   return (
     <>
-      <Section title="Preset">
-        <div className="grid grid-cols-2 gap-1.5">
-          {PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => {
-                update(preset.apply);
-                setPreset(preset.id);
-              }}
-              onPointerEnter={() => setHovered(preset.id)}
-              onPointerLeave={() => setHovered(null)}
-              onFocus={() => setHovered(preset.id)}
-              onBlur={() => setHovered(null)}
-              title={preset.note}
-              className="cursor-pointer rounded-md border border-stage-rule px-2.5 py-2 text-left text-[12px] text-stage-ink transition-colors hover:border-stage-ink/40 hover:bg-stage-raised"
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-
-        {/* The description belongs here, next to the thing it describes, and
-            not in a message over the picture. It used to be announced as a
-            status note, which put a sentence across the bottom of the canvas
-            for several seconds every time a preset was tried — in the way
-            while you judged the result, and in shot if anyone was recording.
-            A fixed two lines, so the panel below does not jump about. */}
-        <p className="min-h-[2.4em] text-[12px] text-stage-graphite leading-snug">
-          {PRESETS.find((x) => x.id === (hovered ?? preset))?.note ?? ""}
-        </p>
-      </Section>
-
-      <Divider />
-
       <Section title="Canvas">
         <div className="flex flex-wrap gap-1">
           {BACKGROUND_GROUPS.map((g) => (

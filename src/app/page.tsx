@@ -183,21 +183,37 @@ export default function Home() {
         </div>
       </section>
 
-      {/* --- Last action. ---------------------------------------------------- */}
+      {/* --- Last action. ----------------------------------------------------
+          The words on the left, one finished export on the right.
+
+          This was the words alone, which left half the last screen of the page
+          empty — the final thing anybody saw before deciding whether to click.
+          The picture is a real render, the same as every other one here, and
+          it is doing the arguing: the page has just spent several thousand
+          words claiming the output is worth posting, and this is the output.
+          --------------------------------------------------------------- */}
       <section className="mx-auto flex min-h-[70vh] w-full max-w-[1180px] flex-col justify-center px-5 py-24 sm:px-8">
-        <div className="reveal-soft">
-          <h2 className="max-w-[16ch] font-display text-[clamp(2.4rem,6vw,4.5rem)] leading-[0.95] tracking-[-0.04em]">
-            Paste a snippet and see.
-          </h2>
-          <p className="mt-6 max-w-[48ch] text-body text-graphite">
-            No account, no upload, nothing stored. A shared link carries the whole snippet inside itself.
-          </p>
-          <Link
-            href="/studio"
-            className="mt-10 inline-block rounded-full bg-chalk px-6 py-3.5 text-[0.9375rem] font-medium text-void transition-opacity hover:opacity-85"
-          >
-            Open the studio
-          </Link>
+        <div className="reveal-soft grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16">
+          <div>
+            <h2 className="max-w-[16ch] font-display text-[clamp(2.4rem,6vw,4.5rem)] leading-[0.95] tracking-[-0.04em]">
+              Paste a snippet and see.
+            </h2>
+            <p className="mt-6 max-w-[48ch] text-body text-graphite">
+              No account, no upload, nothing stored. A shared link carries the whole snippet inside itself.
+            </p>
+            <Link
+              href="/studio"
+              className="mt-10 inline-block rounded-full bg-chalk px-6 py-3.5 text-[0.9375rem] font-medium text-void transition-opacity hover:opacity-85"
+            >
+              Open the studio
+            </Link>
+          </div>
+
+          <Showcase
+            id="hero"
+            label="A finished Codeshots export"
+            className="hidden h-[clamp(260px,30vw,380px)] overflow-hidden rounded-2xl lg:flex"
+          />
         </div>
       </section>
 
@@ -258,11 +274,22 @@ function Spec({ term, children }: { term: string; children: React.ReactNode }) {
 
 function EditorTile({ id, title, note }: { id: Parameters<typeof Showcase>[0]["id"]; title: string; note: string }) {
   return (
-    <figure className="m-0 min-w-0">
+    /*
+     * A fixed height for the picture, so the captions line up.
+     *
+     * Each of these is a real render of a different editor, and they are
+     * genuinely different heights — JetBrains puts its path along the bottom,
+     * Xcode carries a jump bar on top. Left to size themselves, the six
+     * captions sat at six different heights and the row read as six unrelated
+     * things rather than one comparison. The box is fixed and the render is
+     * centred and scaled to fit inside it, which is what makes them
+     * comparable: the only thing varying across the row is the editor.
+     */
+    <figure className="m-0 flex min-w-0 flex-col">
       <Showcase
         id={id}
         label={`${title}, as Codeshots draws it`}
-        className="overflow-hidden rounded-xl border border-rule-light"
+        className="h-[clamp(190px,22vw,260px)] overflow-hidden rounded-xl border border-rule-light"
       />
       <figcaption className="mt-3">
         <h3 className="text-section font-semibold">{title}</h3>

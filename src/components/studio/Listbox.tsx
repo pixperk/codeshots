@@ -128,10 +128,25 @@ export function Listbox<T extends string>({
       // its last row half drawn. It goes wherever there is more room.
       const below = window.innerHeight - rect.bottom - GAP - EDGE;
       const above = rect.top - GAP - EDGE;
-      const wanted = Math.min(maxHeight, el.scrollHeight);
+
+      // `max-height` is a border-box measurement here and `scrollHeight` is a
+      // content-box one, so setting the first from the second leaves the list
+      // exactly its own border too short and it scrolls by two pixels. Every
+      // short list grew a scrollbar it had no use for, which is both ugly and
+      // a lie about there being more to see.
+      const cs = getComputedStyle(el);
+      const border = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+      const full = el.scrollHeight + border;
+
+      const wanted = Math.min(maxHeight, full);
       const flip = wanted > below && above > below;
       const room = Math.max(96, flip ? above : below);
-      const height = Math.min(wanted, room);
+      const height = Math.ceil(Math.min(wanted, room));
+
+      // Only a list that genuinely overflows is allowed to scroll. Left on
+      // `auto`, a sub-pixel rounding error anywhere is enough to put a bar
+      // down the side of a four-item menu.
+      el.style.overflowY = height < full - 0.5 ? "auto" : "hidden";
 
       el.style.minWidth = `${rect.width}px`;
       el.style.left = `${Math.max(EDGE, Math.min(rect.left, window.innerWidth - rect.width - EDGE))}px`;
@@ -341,7 +356,7 @@ export function Listbox<T extends string>({
         ref={popup}
         popover="manual"
         id={listId}
-        className="listbox-popup m-0 overflow-y-auto overscroll-contain rounded-lg border border-stage-rule bg-stage-raised p-0 shadow-2xl backdrop-blur-xl"
+        className="listbox-popup stage-scroll m-0 overscroll-contain rounded-lg border border-stage-rule bg-stage-raised p-0 shadow-2xl backdrop-blur-xl"
       >
         <ul
           role="listbox"

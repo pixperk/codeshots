@@ -144,7 +144,7 @@ export function BuildStage() {
   return (
     <section className="stage" aria-label="How a snippet is built">
       {/* The track is four screens tall; the pin holds one screen of it. */}
-      <div className="stage-track h-[420vh]">
+      <div className="stage-track h-[320vh]">
         <div className="stage-pin">
           <div className="relative flex w-full max-w-[1180px] flex-col items-center gap-10 px-5 sm:px-8">
             {/* The product shot. Each beat is stacked; the last is the one

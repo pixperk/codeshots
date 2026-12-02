@@ -106,10 +106,10 @@ export function Studio() {
 
   useEffect(() => {
     if (!note) return;
-    // Long enough to read a sentence, short enough not to sit in the picture.
+    // Long enough to read the sentence, short enough not to sit in the picture.
     // It was four and a half seconds, which is most of the time anybody spends
     // judging the change they just made, and all of a short recording.
-    const t = setTimeout(() => setNote((n) => (n?.id === note.id ? null : n)), note.tone === "warn" ? 4000 : 2400);
+    const t = setTimeout(() => setNote((n) => (n?.id === note.id ? null : n)), note.tone === "warn" ? 4500 : 3200);
     return () => clearTimeout(t);
   }, [note]);
 
