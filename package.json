@@ -7,7 +7,7 @@
     "build": "node scripts/copy-wasm.mjs && next build",
     "start": "tsx scripts/serve-out.mts",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "copy-wasm": "node scripts/copy-wasm.mjs",
     "icons": "node scripts/fetch-icons.mjs",
     "smoke": "tsx scripts/smoke.mts",
