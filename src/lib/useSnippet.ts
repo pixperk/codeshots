@@ -294,6 +294,8 @@ export function useSnippet() {
 
   return {
     snippet,
+    /** False until the first change of any kind. Used for first-run hints. */
+    dirty,
     update,
     updatePane,
     addPane,

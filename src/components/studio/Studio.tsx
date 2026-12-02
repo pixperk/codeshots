@@ -214,6 +214,51 @@ export function Studio() {
     [snippet.panes, updatePane, say],
   );
 
+  /*
+   * The detector, kept current for the window listener without making that
+   * listener re-subscribe on every keystroke — which it would, since `onPaste`
+   * closes over the panes.
+   */
+  const onPasteRef = useRef(onPaste);
+  useEffect(() => {
+    onPasteRef.current = onPaste;
+  }, [onPaste]);
+
+  /**
+   * Command-V works without clicking anything first.
+   *
+   * The first thirty seconds are meant to be: arrive, paste, copy. Requiring
+   * somebody to find and click the code before pasting puts a step in the
+   * middle of that which has nothing to do with what they came for, and it is
+   * an invisible step, so the failure is silent. You press paste on a page
+   * that plainly expects it and nothing happens.
+   *
+   * Anything already focused in a field keeps its own paste; this only takes
+   * the ones that would otherwise fall on the floor.
+   */
+  useEffect(() => {
+    function onWindowPaste(e: ClipboardEvent) {
+      const el = e.target as HTMLElement | null;
+      if (el?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (!text.trim()) return;
+
+      const pane = activePane;
+      if (!pane) return;
+
+      e.preventDefault();
+      updatePane(pane.id, { code: text }, { coalesce: false });
+      // The same second step as a paste into the box: detect the language, and
+      // drop the line marks that belonged to the code just replaced.
+      queueMicrotask(() => onPasteRef.current(text, pane.id));
+    }
+
+    window.addEventListener("paste", onWindowPaste);
+    return () => window.removeEventListener("paste", onWindowPaste);
+  }, [activePane, updatePane]);
+
+
   /**
    * One paste handler, for every textarea the code can arrive in.
    *
@@ -497,12 +542,18 @@ export function Studio() {
 
           <div className="mx-1 h-5 w-px bg-stage-rule" aria-hidden />
 
+          {/* Copy is the loud one, and Save is not.
+              Almost nobody wants a file on disk; they want the picture in the
+              message they are already writing. Copy used to be the quiet
+              outlined button — hidden altogether on a narrow screen — while
+              the filled button downloaded a PNG somebody then has to go and
+              find. The hierarchy was backwards. */}
           <button
             type="button"
             onClick={doCopyImage}
             disabled={busy !== null}
             title="Copy as PNG (⌘⇧C)"
-            className="hidden cursor-pointer rounded-md border border-stage-rule px-3 py-1.5 text-[13px] transition-colors hover:border-stage-ink/40 hover:bg-stage-raised disabled:opacity-50 sm:block"
+            className="cursor-pointer rounded-md bg-stage-ink px-3.5 py-1.5 text-[13px] font-medium text-stage transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {busy === "Copying" ? "Copying…" : "Copy image"}
           </button>
@@ -511,7 +562,7 @@ export function Studio() {
             onClick={doExport}
             disabled={busy !== null}
             title="Save (⌘S)"
-            className="cursor-pointer rounded-md bg-stage-ink px-3.5 py-1.5 text-[13px] font-medium text-stage transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="hidden cursor-pointer rounded-md border border-stage-rule px-3 py-1.5 text-[13px] transition-colors hover:border-stage-ink/40 hover:bg-stage-raised disabled:opacity-50 sm:block"
           >
             {busy === "Exporting" ? "Saving…" : "Save"}
           </button>

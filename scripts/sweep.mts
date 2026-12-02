@@ -58,8 +58,17 @@ const TERMINAL = `$ npm run build && npm test\n> 33 routes prerendered\n> 128 pa
 
 type Case = { name: string; snippet: Snippet };
 const cases: Case[] = [];
-const add = (name: string, patch: Partial<Snippet>) =>
+const add = (name: string, patch: Partial<Snippet>) => {
+  /*
+   * Names have to be unique, because they are the only thing tying a measured
+   * result back to the case that produced it — and the file each one is
+   * written to. Two cases called `bg-none` meant one case's picture was
+   * reported against the other's dimensions, which produced a failure that
+   * described a geometry fault nothing in the renderer had committed.
+   */
+  if (cases.some((c) => c.name === name)) throw new Error(`sweep: two cases named "${name}"`);
   cases.push({ name, snippet: { ...DEFAULT_SNIPPET, ...patch } });
+};
 
 const pane = (over: Parameters<typeof newPane>[0] = {}) => newPane({ ghostTabs: [], ...over });
 
@@ -250,8 +259,8 @@ for (const bg of BACKGROUNDS) {
   seen.add(bg.group);
   add(`bg-${bg.id}`, { background: bg.id, padding: 64, shadow: 2 });
 }
-add("bg-none", { background: "none", padding: 40 });
-add("bg-none-no-padding", { background: "none", padding: 0 });
+add("bg-transparent", { background: "none", padding: 40 });
+add("bg-transparent-no-padding", { background: "none", padding: 0 });
 
 // --- 8. Light and dark themes, and marks -------------------------------
 for (const theme of ["vitesse-dark", "github-light-default", "vitesse-light", "min-light", "dracula", "synthwave-84"]) {

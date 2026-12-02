@@ -258,12 +258,22 @@ export const DEFAULT_SNIPPET: Snippet = {
 
   background: DEFAULT_BACKGROUND,
   backgroundImage: "",
-  light: 0,
+  /*
+   * The first picture anybody sees is this one, and the promise on the landing
+   * page is "get one worth posting". A flat window on a flat canvas is not
+   * that: it is the starting point somebody then has to go and improve, which
+   * is work the product exists to save them. A little light across the canvas
+   * and a little fall-off at the edges is the difference between a screenshot
+   * and a photograph, and costs nothing to carry.
+   */
+  light: 0.4,
   lightAngle: 20,
   grain: 0,
-  vignette: 0,
+  vignette: 0.14,
   padding: 56,
   radius: 12,
+  // Deliberately not the deepest: a control is only meaningful if the default
+  // is not already at the end of its range.
   shadow: 2,
   shape: "auto",
   signature: "",
