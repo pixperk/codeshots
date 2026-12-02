@@ -137,13 +137,15 @@ export function Studio() {
     );
   }, [hiddenNames, hidden.length, say]);
 
-  // Keep the rail pointed at a pane that still exists.
-  useEffect(() => {
-    if (!snippet.panes.some((p) => p.id === activePaneId)) {
-      setActivePaneId(snippet.panes[0]?.id ?? "");
-    }
-  }, [snippet.panes, activePaneId]);
-
+  /*
+   * The rail points at a pane that still exists, worked out rather than stored.
+   *
+   * There used to be an effect here that corrected `activePaneId` whenever the
+   * pane it named was removed. It was doing nothing: the fallback on the next
+   * line already answers the same question, and every consumer is handed
+   * `activePane.id` rather than the raw state. So the effect only ever wrote
+   * a value nobody read, one render after it stopped mattering.
+   */
   const activePane: Pane = snippet.panes.find((p) => p.id === activePaneId) ?? snippet.panes[0];
   const customTheme = isCustomTheme(snippet.theme) ? s.customThemeFor(snippet.theme) : undefined;
 

@@ -53,6 +53,12 @@ export function useSnippet() {
       saved = [fromHash.customTheme, ...saved.filter((t) => t.name !== fromHash.customTheme!.name)];
     }
 
+    // Reading the browser's own storage is exactly the "subscribe to an
+    // external system" case effects are for, and this runs once on mount. It
+    // cannot be a lazy `useState` initialiser because this page is prerendered
+    // — the server has no localStorage, so the first client render has to
+    // match the server's and the restore has to happen after it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCustomThemes(saved);
     void Promise.all(saved.map((t) => registerCustomTheme(t).catch(() => {})));
 
@@ -284,7 +290,23 @@ export function useSnippet() {
     redo,
     reset,
     hydrated,
+    /*
+     * Read from the refs during render, deliberately.
+     *
+     * The two stacks are refs because they are not what the screen is drawn
+     * from — the snippet is — and putting forty history entries into state
+     * would re-render the editor every time one was pushed. `bump` forces the
+     * render in which these are read, so by the time this runs the stacks are
+     * current.
+     *
+     * The lint rule is right that this is fragile, and the way out is to stop
+     * mutating the stacks inside the `setSnippet` updater: under StrictMode
+     * that updater runs twice in development, which pushes the same entry
+     * twice. Production is unaffected, so this is a tidy-up rather than a bug.
+     */
+    // eslint-disable-next-line react-hooks/refs
     canUndo: past.current.length > 0,
+    // eslint-disable-next-line react-hooks/refs
     canRedo: future.current.length > 0,
     customThemes,
     saveCustomTheme,

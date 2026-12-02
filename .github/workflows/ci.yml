@@ -1,0 +1,242 @@
+name: CI
+
+# Every push to main and every pull request runs the same three stages, in
+# order: the code has to compile, the built site has to behave, and only then
+# is it allowed out. A pull request stops after the second stage.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A second push while the first is still running makes the first irrelevant.
+# Deploys are excluded from cancellation — see the job itself.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # One place, because three jobs have to agree on it.
+  NODE_VERSION: "24"
+  BASE_URL: http://127.0.0.1:4500
+
+jobs:
+  # --------------------------------------------------------------------------
+  # 1. Does it compile, and is it tidy?
+  # --------------------------------------------------------------------------
+  build:
+    name: Typecheck, lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Warnings are allowed through; errors are not. The repository is at zero
+      # errors, so this gate is real rather than decorative.
+      - name: Lint
+        run: npx eslint src scripts
+
+      - name: Build
+        run: npm run build
+
+      # The bytes that get tested are the bytes that get deployed. Rebuilding
+      # in each job would be faster, but then the artefact the tests passed
+      # against is not the artefact that ships.
+      - name: Keep the built site
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: out/
+          retention-days: 7
+          if-no-files-found: error
+
+  # --------------------------------------------------------------------------
+  # 2. Does the built site actually work?
+  # --------------------------------------------------------------------------
+  verify:
+    name: Drive the built site
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Fetch the built site
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: out/
+
+      # Keyed on the Playwright version, so a bump fetches fresh browsers and
+      # anything else reuses them.
+      - name: Cache the browser
+        id: browser-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      # Backgrounded, then waited for. No extra dependency for the wait: the
+      # thing being waited on is an HTTP 200, and curl is already here.
+      - name: Serve it the way the host does
+        run: |
+          npx tsx scripts/serve-out.mts &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null "$BASE/studio"; then
+              echo "serving after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "the built site never came up"
+          exit 1
+        env:
+          PORT: 4500
+          BASE: ${{ env.BASE_URL }}
+
+      # Each suite answers a different question, so each one is its own step:
+      # a red tick says which, without anybody reading a log.
+      - name: Geometry — nothing leaves its frame
+        run: npm run sweep
+        env:
+          BASE: ${{ env.BASE_URL }}
+
+      - name: Export — the picture and the share link
+        run: npm run smoke
+        env:
+          BASE: ${{ env.BASE_URL }}
+
+      - name: Controls — every control changes the picture
+        run: npm run audit
+        env:
+          BASE: ${{ env.BASE_URL }}
+
+      - name: Behaviour — typing, formatting, saving
+        run: npm run drive
+        env:
+          BASE: ${{ env.BASE_URL }}
+
+      - name: Keyboard — the listbox from the keyboard alone
+        run: npm run listbox
+        env:
+          BASE: ${{ env.BASE_URL }}
+
+      # Every suite writes its renders here. On a failure they are the fastest
+      # way to see what went wrong, and they are worthless after a green run.
+      - name: Keep what the failure produced
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-renders
+          path: tmp/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # --------------------------------------------------------------------------
+  # 3. Out it goes.
+  # --------------------------------------------------------------------------
+  deploy:
+    name: Deploy to Cloudflare
+    needs: [build, verify]
+    # Pushes to main only. A pull request has proved the same things, and is
+    # not entitled to put them on the domain.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Named so the deployment shows up on the repository's Environments page,
+    # and so required reviewers can be added later without touching this file.
+    environment:
+      name: production
+      url: https://codeshots.app
+    # Never cancel a deploy half-way through an upload.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      # Skipped, not failed, when there is no token.
+      #
+      # A workflow that goes red on its first run because a secret has not been
+      # created yet teaches everybody to ignore the red tick. This says plainly
+      # what is missing and lets the rest of the run stand on its own; the day
+      # the token appears, this job starts shipping with no edit here.
+      - name: Are we allowed to deploy?
+        id: creds
+        run: |
+          missing=""
+          [ -z "$CF_TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -z "$CF_ACCOUNT" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Nothing deployed::Missing secret(s):$missing. Add them under Settings → Secrets and variables → Actions, and this job will deploy on the next push to main. The site is unchanged."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.creds.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.creds.outputs.ready == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - if: steps.creds.outputs.ready == 'true'
+        run: npm ci
+
+      # The same artefact the suites just passed against. `wrangler.jsonc`
+      # points at `./out` and declares no `main`, so this uploads files and
+      # runs no build of its own.
+      - name: Fetch the verified site
+        if: steps.creds.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: out/
+
+      - name: Deploy
+        if: steps.creds.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+
+      # A deploy that reports success without the site answering is a deploy
+      # nobody should trust.
+      - name: Check it is actually up
+        if: steps.creds.outputs.ready == 'true'
+        run: |
+          for path in / /studio /embed; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 5 \
+              --retry-all-errors --max-time 30 "https://codeshots.app$path")
+            echo "$path -> $code"
+            [ "$code" = "200" ] || exit 1
+          done
