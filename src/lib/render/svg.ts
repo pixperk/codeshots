@@ -1771,6 +1771,7 @@ export async function renderSvg(input: RenderInput, options: SvgOptions = { embe
     vignette.body +
     grain.body +
     signature(snippet, m, p) +
+    credit(snippet, m, p) +
     `</svg>`;
 
   return { svg, width: m.width, height: m.height, metrics: m };
@@ -1892,6 +1893,55 @@ function signature(snippet: Snippet, m: Metrics, p: ChromePalette): string {
     fs,
     onDark ? "#ffffff" : "#17181C",
     ' text-anchor="end" opacity="0.45"',
+  );
+}
+
+/**
+ * The Codeshots mark, in the corner of the export.
+ *
+ * Bottom left, because a signature is bottom right and the two must never
+ * collide — somebody's handle is theirs and takes the better corner.
+ *
+ * It is the wordmark's own glyph rather than a word on its own: three crop
+ * marks around a filled square, the same shape as the favicon and the header,
+ * so a reader who has seen the product recognises it and a reader who has not
+ * has something to search for. Drawn at the same opacity as a signature,
+ * which is quiet enough to stay out of the picture and solid enough to survive
+ * a feed's recompression.
+ *
+ * Skipped when the canvas has no margin to put it in: at padding below 26 the
+ * only place left is on top of the code, and a mark that damages the picture
+ * is a mark people turn off.
+ */
+function credit(snippet: Snippet, m: Metrics, p: ChromePalette): string {
+  if (!snippet.credit || snippet.padding < 26) return "";
+
+  const bg = getBackground(snippet.background);
+  const onDark = bg.prefers ? bg.prefers === "dark" : p.dark;
+  const ink = onDark ? "#ffffff" : "#17181C";
+
+  const fs = Math.max(10, snippet.fontSize * 0.72);
+  const inset = Math.min(snippet.padding * 0.5, 24);
+  const size = fs * 1.15;
+  const x = inset;
+  const baseline = m.height - inset;
+  const top = baseline - size * 0.82;
+  const u = size / 20;
+
+  return (
+    // Marked so the geometry sweep can find it: it is the one thing drawn on
+    // the bare canvas that is not a direct text child of the root.
+    `<g data-cs="credit" opacity="0.42">` +
+    // Three corners of a crop frame, open at the bottom right — the same gap
+    // the snippet sits in on the wordmark.
+    `<g fill="none" stroke="${ink}" stroke-width="${n(1.6 * u)}" stroke-linecap="square">` +
+    `<path d="M ${n(x + u)} ${n(top + 6 * u)} V ${n(top + u)} h ${n(5 * u)}"/>` +
+    `<path d="M ${n(x + 19 * u)} ${n(top + 6 * u)} V ${n(top + u)} h ${n(-5 * u)}"/>` +
+    `<path d="M ${n(x + u)} ${n(top + 14 * u)} V ${n(top + 19 * u)} h ${n(5 * u)}"/>` +
+    `</g>` +
+    `<rect x="${n(x + 6.5 * u)}" y="${n(top + 6.5 * u)}" width="${n(7 * u)}" height="${n(7 * u)}" fill="#CE3B1E"/>` +
+    uiText(x + size + fs * 0.5, baseline, "Codeshots", fs, ink) +
+    `</g>`
   );
 }
 

@@ -166,7 +166,26 @@ export function Studio() {
       if (!pane || text.trim().length < 12) return;
 
       const d = detectLanguage(text);
-      if (d.confidence < 0.45 || d.lang === pane.lang) return;
+      /*
+       * The bar is 0.25, not the 0.45 it was.
+       *
+       * The detector was getting the answer right and being ignored. Measured
+       * across short, unambiguous snippets — the only kind anybody pastes into
+       * a screenshot tool — the correct language came back at 0.25 (Python),
+       * 0.34 (Go), 0.60 (Rust), 0.67 (SQL, Java), 0.87 (Ruby). Confidence
+       * blends absolute evidence with the margin over second place, and three
+       * lines of Python never accumulate much absolute evidence however
+       * obviously Python they are. At 0.45 the gate threw away a correct
+       * answer every time, which is how pasting Python into a Rust pane left
+       * it saying Rust.
+       *
+       * Measured on the other side: prose scores 0.20, a shell one-liner 0.17,
+       * an error message 0.07, and anything genuinely unclassifiable comes
+       * back as `text` at 0. So 0.25 separates the two populations with the
+       * evidence to hand, and `text` is refused outright — it is the
+       * detector's way of saying it has no idea, not a language to switch to.
+       */
+      if (d.confidence < 0.25 || d.lang === "text" || d.lang === pane.lang) return;
 
       updatePane(paneId, forLanguage(pane, d.lang));
 

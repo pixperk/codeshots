@@ -489,6 +489,13 @@ function LookPanel({ snippet, update, say }: RailProps) {
           maxLength={48}
           onChange={(signature) => update({ signature })}
         />
+
+        <Toggle
+          label="Codeshots mark"
+          checked={snippet.credit}
+          onChange={(credit) => update({ credit })}
+          hint="A small mark in the bottom-left corner. It is how anyone who sees your picture finds out what made it."
+        />
       </Section>
 
     </>

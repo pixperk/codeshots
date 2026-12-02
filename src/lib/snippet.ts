@@ -133,6 +133,16 @@ export type Snippet = {
   shape: Frame;
   /** A handle drawn bottom-right of the canvas. Theirs, or empty. */
   signature: string;
+  /**
+   * A small "Codeshots" mark in the corner of the export.
+   *
+   * On by default, and one checkbox to turn off. Every exported picture goes
+   * somewhere this product is not, and a mark is the only way anybody seeing
+   * it finds out what made it. It is deliberately quiet — the code is the
+   * subject — and it never overlaps the window or a signature, so leaving it
+   * on costs the picture nothing.
+   */
+  credit: boolean;
   /** Language name in the corner of the editor. */
   langBadge: boolean;
 };
@@ -257,6 +267,7 @@ export const DEFAULT_SNIPPET: Snippet = {
   shadow: 2,
   shape: "auto",
   signature: "",
+  credit: true,
   langBadge: false,
 };
 

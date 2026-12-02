@@ -223,6 +223,9 @@ for (const shadow of [0, 1, 2, 3] as const) add(`shadow-${shadow}`, { shadow, pa
 for (const reflection of [0, 0.3, 0.6, 1]) add(`reflection-${reflection}`, { reflection, device: "laptop", padding: 64 });
 add("signature", { signature: "@a-fairly-long-handle", padding: 72 });
 add("signature-no-padding", { signature: "@handle", padding: 0 });
+add("credit-and-signature", { signature: "@a-fairly-long-handle", credit: true, padding: 30 });
+add("credit-tight-padding", { credit: true, padding: 26 });
+add("credit-big-type", { credit: true, fontSize: 28, padding: 40 });
 add("rotate-max", { rotate: 20, shadow: 3, padding: 90 });
 add("rotate-min", { rotate: -20, shadow: 3, padding: 90 });
 
@@ -515,6 +518,19 @@ for (const r of rendered) {
             });
             break outer;
           }
+        }
+      }
+
+      // The Codeshots mark sits on the bare canvas in the opposite corner to
+      // the signature, so it has the same bound and the same way of failing.
+      const mark = root.querySelector(':scope > g[data-cs="credit"]') as SVGGElement | null;
+      if (mark) {
+        const b = mark.getBBox();
+        if (b.x < -TOL || b.x + b.width > width + TOL || b.y < -TOL || b.y + b.height > height + TOL) {
+          out.push({
+            what: "the Codeshots mark leaves the canvas",
+            detail: `${b.x.toFixed(0)}..${(b.x + b.width).toFixed(0)} x ${b.y.toFixed(0)}..${(b.y + b.height).toFixed(0)} of ${width}x${height}`,
+          });
         }
       }
 

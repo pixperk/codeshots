@@ -540,6 +540,19 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
     const gutterW =
       snippet.lineNumbers && pane.kind !== "terminal" ? Math.round(gutterDigits * advance + fs * 1.9) : 0;
 
+    /*
+     * A terminal has no minimap and no breadcrumb path.
+     *
+     * Both are facts about a file — a scaled-down picture of the document, and
+     * where that document sits in the project. A shell session is neither a
+     * document nor anywhere in the tree, so stacking one under a code pane was
+     * drawing it a path to a file it is not and a minimap of output it does
+     * not have. It also put the two panes' content at different left edges,
+     * which is the misalignment that made the pair look broken.
+     */
+    const paneMinimapW = pane.kind === "terminal" ? 0 : minimapW;
+    const paneBreadcrumbH = pane.kind === "terminal" ? 0 : breadcrumbH;
+
     const codeW = Math.ceil(maxColumns * advance);
     // An editor that fills the rest of the buffer with tildes needs rows to
     // put them on, so its pane never shrinks to exactly the code.
@@ -556,8 +569,10 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
       codeW,
       codeH,
       captionH,
-      w: gutterW + codePadX + codeW + codePadX + minimapW,
-      h: tabBarH + breadcrumbH + codePadTop + codeH + codePadBottom + captionH,
+      minimapW: paneMinimapW,
+      breadcrumbH: paneBreadcrumbH,
+      w: gutterW + codePadX + codeW + codePadX + paneMinimapW,
+      h: tabBarH + paneBreadcrumbH + codePadTop + codeH + codePadBottom + captionH,
     };
   });
 
@@ -677,13 +692,13 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
       lines: g.lines,
       box,
       tabBarH,
-      breadcrumbH,
+      breadcrumbH: g.breadcrumbH,
       captionH: g.captionH,
       gutterW: g.gutterW,
       gutterDigits: g.gutterDigits,
-      minimapW,
+      minimapW: g.minimapW,
       codeX: box.x + g.gutterW + codePadX,
-      codeY: box.y + tabBarH + breadcrumbH + codePadTop + topInset + centreY,
+      codeY: box.y + tabBarH + g.breadcrumbH + codePadTop + topInset + centreY,
       codeW: g.codeW,
       codeH: g.codeH,
       maxColumns: g.maxColumns,

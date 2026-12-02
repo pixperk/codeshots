@@ -67,6 +67,8 @@ type Packed = {
   shd?: number;
   shp?: string;
   sg?: string;
+  /** 0 when the Codeshots mark is switched off. Absent means on. */
+  cr?: number;
   gl?: number;
   li?: number;
   la?: number;
@@ -185,6 +187,8 @@ export function encodeSnippet(snippet: Snippet, customTheme?: CustomTheme): stri
     shd: diff(snippet.shadow, d.shadow),
     shp: diff(snippet.shape, d.shape),
     sg: diff(snippet.signature, d.signature) || undefined,
+    // Written only when switched off, so the common case costs no characters.
+    cr: snippet.credit ? undefined : 0,
     gl: diff(snippet.glass, d.glass),
     li: diff(snippet.light, d.light),
     la: diff(snippet.lightAngle, d.lightAngle),
@@ -262,6 +266,7 @@ export function decodeSnippet(encoded: string): Decoded | null {
       shadow: num(p.shd, d.shadow, 0, 3) as Snippet["shadow"],
       shape: pick(p.shp, ["auto", "16:9", "4:3", "1:1", "1.91:1", "3:4"], d.shape),
       signature: str(p.sg, d.signature).slice(0, 48),
+      credit: p.cr === 0 ? false : d.credit,
     };
 
     return { snippet, customTheme: validCustomTheme(p.ct) };
