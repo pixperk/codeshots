@@ -180,27 +180,40 @@ export function useSnippet() {
    * editor. A function that is only ever called one way should only be
    * callable one way.
    */
-  const addPane = useCallback(
-    () => {
-      commit((current) => {
-        if (current.panes.length >= 4) return current;
-        const source = current.panes[current.panes.length - 1];
-        if (!source) return current;
-        const copy = newPane({
-          lang: source.lang,
-          title: nextName(source.title, current.panes.map((p) => p.title)),
-          code: source.code,
-          startLine: 1,
-        });
-        return {
-          ...current,
-          panes: [...current.panes, copy],
-          split: current.split === "none" ? "row" : current.split,
-        };
-      });
-    },
-    [commit],
-  );
+  /**
+   * Add a pane, and say which one was added.
+   *
+   * The id has to come back so the rail can point at the new pane: adding one
+   * and leaving the panel on the old one means the next thing you type goes
+   * into the file you were already editing.
+   *
+   * The pane is also built outside the updater rather than inside it. An
+   * updater has to be callable twice without consequence, and this one was
+   * minting an id from a counter — so under StrictMode it burned two. Building
+   * it here makes the updater a pure function of its argument, which is what
+   * React asks for, and is the only way the id can be returned at all.
+   */
+  const addPane = useCallback((): string | null => {
+    if (snippet.panes.length >= 4) return null;
+    const source = snippet.panes[snippet.panes.length - 1];
+    if (!source) return null;
+
+    const copy = newPane({
+      lang: source.lang,
+      title: nextName(source.title, snippet.panes.map((p) => p.title)),
+      code: source.code,
+      kind: source.kind,
+      startLine: 1,
+    });
+
+    commit((current) => ({
+      ...current,
+      panes: [...current.panes, copy],
+      split: current.split === "none" ? "row" : current.split,
+    }));
+
+    return copy.id;
+  }, [commit, snippet.panes]);
 
   const removePane = useCallback(
     (paneId: string) => {

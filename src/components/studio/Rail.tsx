@@ -49,7 +49,7 @@ export type RailProps = {
   snippet: Snippet;
   update: (patch: Partial<Snippet>) => void;
   updatePane: (paneId: string, patch: Partial<Pane>) => void;
-  addPane: () => void;
+  addPane: () => string | null;
   removePane: (paneId: string) => void;
   activePaneId: string;
   setActivePaneId: (id: string) => void;
@@ -907,7 +907,12 @@ function PanesPanel({
         {snippet.panes.length < 4 ? (
           <button
             type="button"
-            onClick={() => addPane()}
+            onClick={() => {
+              // Point the panel at the pane that was just made: it is the one
+              // about to be edited.
+              const made = addPane();
+              if (made) setActivePaneId(made);
+            }}
             className="w-full cursor-pointer rounded-md border border-stage-rule border-dashed px-3 py-2 text-[13px] text-stage-ink transition-colors hover:border-stage-ink/50 hover:bg-stage-raised"
           >
             Add a pane

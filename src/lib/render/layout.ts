@@ -190,7 +190,9 @@ export function effectiveWrap(pane: Pane, snippet: Snippet, paneCount: number): 
 }
 
 export function buildLines(tokenLines: ThemedToken[][], pane: Pane, snippet: Snippet): RenderLine[] {
-  const dimOthers = focusActive(pane.marks);
+  // Bounded by the code actually in front of us, so a mark left over from
+  // longer code cannot dim every line of shorter code.
+  const dimOthers = focusActive(pane.marks, tokenLines.length);
   const out: RenderLine[] = [];
   const wrapAt = effectiveWrap(pane, snippet, snippet.panes.length);
 

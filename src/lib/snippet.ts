@@ -409,8 +409,20 @@ export function nextMark(current: LineMark | undefined): LineMark | undefined {
  * When any line is marked `focus`, the unmarked lines are dimmed rather than
  * the focused ones brightened — the eye finds the exception, not the rule.
  */
-export function focusActive(marks: Record<number, LineMark>): boolean {
-  return Object.values(marks).includes("focus");
+/**
+ * Is a line singled out, and does that line still exist?
+ *
+ * The second half is the whole point. Marks are keyed by line number, so a
+ * focus on line 9 of an eleven-line snippet survives pasting a four-line one —
+ * and then every line is dimmed in deference to a line that is no longer
+ * there, which looks like the renderer has failed rather than like a stale
+ * mark. Dimming is only ever worth it if something is left undimmed.
+ */
+export function focusActive(marks: Record<number, LineMark>, lineCount?: number): boolean {
+  return Object.entries(marks).some(
+    ([line, mark]) =>
+      mark === "focus" && (lineCount === undefined || (Number(line) >= 1 && Number(line) <= lineCount)),
+  );
 }
 
 export function totalMarks(snippet: Snippet): number {

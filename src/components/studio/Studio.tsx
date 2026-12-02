@@ -163,7 +163,22 @@ export function Studio() {
   const onPaste = useCallback(
     (text: string, paneId: string) => {
       const pane = snippet.panes.find((p) => p.id === paneId);
-      if (!pane || text.trim().length < 12) return;
+      if (!pane) return;
+
+      const patch: Partial<Pane> = {};
+
+      /*
+       * Line marks belong to the code that was there, so they go with it.
+       *
+       * They are keyed by line number, which means a focus on line 9 survives
+       * pasting a four-line snippet — and then every line of the new code is
+       * dimmed out of deference to a line that no longer exists. The renderer
+       * now refuses to dim for a mark past the end of the file, which stops
+       * the picture going blank, but the marks themselves are still wrong:
+       * they annotate lines of a file that has been replaced. A paste over a
+       * whole pane is a new file, so it starts unannotated.
+       */
+      if (Object.keys(pane.marks).length > 0) patch.marks = {};
 
       const d = detectLanguage(text);
       /*
@@ -185,10 +200,14 @@ export function Studio() {
        * evidence to hand, and `text` is refused outright — it is the
        * detector's way of saying it has no idea, not a language to switch to.
        */
-      if (d.confidence < 0.25 || d.lang === "text" || d.lang === pane.lang) return;
+      const switching =
+        text.trim().length >= 12 && d.confidence >= 0.25 && d.lang !== "text" && d.lang !== pane.lang;
+      if (switching) Object.assign(patch, forLanguage(pane, d.lang));
 
-      updatePane(paneId, forLanguage(pane, d.lang));
+      if (Object.keys(patch).length === 0) return;
+      updatePane(paneId, patch);
 
+      if (!switching) return;
       const tool = toolNameFor(d.lang);
       say(tool ? `Detected ${languageLabel(d.lang)}. Press ⌘⇧F to run ${tool}.` : `Detected ${languageLabel(d.lang)}.`);
     },
