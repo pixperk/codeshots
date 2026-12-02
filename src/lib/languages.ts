@@ -243,6 +243,9 @@ export function indentStyleOf(code: string, lang: string): "tab" | "space" {
  * lines picked out from their output — which is what a terminal pane holds;
  * fish and PowerShell have grammars of their own.
  */
+/** What a pane is, when nothing has said otherwise. Matches DEFAULT_SNIPPET. */
+export const DEFAULT_LANG = "typescript";
+
 export type Shell = {
   id: string;
   label: string;
