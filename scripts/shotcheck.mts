@@ -421,6 +421,47 @@ await page.getByRole("button", { name: /^Save$/ }).click();
 const file = await dl;
 check("the export is named after the screenshot", file.suggestedFilename() === "dashboard.png", file.suggestedFilename());
 
+// --- it survives leaving ------------------------------------------------
+/*
+ * A composition holding a screenshot cannot go in a link: the whole picture
+ * would have to fit in the URL. So reloading the tab used to lose it — the
+ * draft was the URL encoding, which throws the images away by design, and the
+ * code came back without the picture.
+ */
+// Whatever is on screen now, edits and all, is what has to come back.
+const beforeReload = await naturalOf();
+await page.reload({ waitUntil: "load" });
+await page.waitForTimeout(3500);
+const survived = await naturalOf();
+check(
+  "a reload brings the screenshot back, not just the code",
+  survived !== null && beforeReload !== null && survived.w === beforeReload.w && survived.h === beforeReload.h,
+  `${survived?.w}x${survived?.h} after, ${beforeReload?.w}x${beforeReload?.h} before`,
+);
+
+// And out to a file, which is how one leaves the tab at all.
+const saveDl = page.waitForEvent("download", { timeout: 30_000 });
+await page.getByRole("button", { name: "Save project" }).click();
+const project = await saveDl;
+check("a project saves to a file", project.suggestedFilename().endsWith(".codeshot"), project.suggestedFilename());
+
+const projectPath = `/tmp/codeshots-project-${Date.now()}.codeshot`;
+await project.saveAs(projectPath);
+
+// Clear it out, then open the file and expect the picture back.
+await page.getByRole("button", { name: "Start over" }).click();
+await page.waitForTimeout(2000);
+check("starting over clears the picture", (await naturalOf()) === null);
+
+await page.locator('input[aria-label="Open a Codeshots project"]').setInputFiles(projectPath);
+await page.waitForTimeout(3000);
+const reopened = await naturalOf();
+check(
+  "opening the project brings the picture back",
+  reopened !== null && survived !== null && reopened.w === survived.w && reopened.h === survived.h,
+  `${reopened?.w}x${reopened?.h}, saved ${survived?.w}x${survived?.h}`,
+);
+
 // --- code and a screenshot in one picture --------------------------------
 /*
  * A picture is a pane, so a picture beside code is the split layout doing what

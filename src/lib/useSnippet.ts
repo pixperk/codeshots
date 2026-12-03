@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { registerCustomTheme } from "./highlight";
 import { SAMPLES } from "./samples";
 import { DEFAULT_SNIPPET, type Pane, type Snippet, newPane } from "./snippet";
-import { decodeSnippet, encodeSnippet } from "./state";
+import { clearDraft, loadDraft, saveDraft } from "./drafts";
+import { decodeSnippet } from "./state";
 import { type CustomTheme, STARTER_CUSTOM, themeId } from "./themes";
 
 const STORAGE_KEY = "codeshots:snippet:v2";
@@ -17,8 +18,8 @@ const HISTORY_LIMIT = 80;
  *
  * Where a composition comes from, in order: the link they opened, then the
  * draft their own browser kept, then the sample. Nothing is uploaded at any
- * point — the draft lives in localStorage and a shared link carries everything
- * inside itself, so pasted code never reaches a server.
+ * point — the draft lives in the browser's own database and a shared link
+ * carries everything inside itself, so pasted code never reaches a server.
  */
 export function useSnippet() {
   const [snippet, setSnippet] = useState<Snippet>(DEFAULT_SNIPPET);
@@ -91,34 +92,50 @@ export function useSnippet() {
       return;
     }
 
-    let restoredDraft = false;
-    try {
-      const draft = window.localStorage.getItem(STORAGE_KEY);
-      if (draft) {
-        const restored = decodeSnippet(draft);
-        if (restored) {
-          setSnippet(restored.snippet);
-          setDirty(true);
-          restoredDraft = true;
+    /*
+     * The draft, from the database, and from the old place once.
+     *
+     * It used to be the URL encoding in localStorage, which is a format built
+     * to fit in a link and therefore one that throws the pictures away. So a
+     * composition holding a screenshot did not survive a reload at all: the
+     * code came back and the picture did not. Anyone who still has one of
+     * those drafts gets it restored here, the once, and from then on it is
+     * kept whole.
+     */
+    void (async () => {
+      let restored = await loadDraft();
+
+      if (!restored) {
+        try {
+          const old = window.localStorage.getItem(STORAGE_KEY);
+          const decoded = old ? decodeSnippet(old) : null;
+          if (decoded) restored = decoded.snippet;
+        } catch {
+          // A browser with storage switched off still gets a working editor.
         }
       }
-    } catch {
-      // A browser with storage switched off still gets a working editor.
-    }
-    if (!restoredDraft) setFirstRun(true);
-    setHydrated(true);
+
+      if (restored) {
+        setSnippet(restored);
+        setDirty(true);
+      } else {
+        setFirstRun(true);
+      }
+      setHydrated(true);
+    })();
   }, []);
 
   // --- Save ----------------------------------------------------------------
   useEffect(() => {
     if (!hydrated || !dirty) return;
+    // Later than it was, because a draft holding a screenshot is megabytes
+    // rather than kilobytes and there is no sense writing it on every
+    // keystroke. The write itself is off the main thread.
     const t = setTimeout(() => {
-      try {
-        window.localStorage.setItem(STORAGE_KEY, encodeSnippet(snippet));
-      } catch {
+      void saveDraft(snippet).catch(() => {
         // Over quota, or private mode. The editor keeps working regardless.
-      }
-    }, 400);
+      });
+    }, 800);
     return () => clearTimeout(t);
   }, [snippet, hydrated, dirty]);
 
@@ -264,6 +281,7 @@ export function useSnippet() {
 
   const reset = useCallback(() => {
     replace(DEFAULT_SNIPPET);
+    void clearDraft();
     try {
       window.localStorage.removeItem(STORAGE_KEY);
       history.replaceState(null, "", window.location.pathname);

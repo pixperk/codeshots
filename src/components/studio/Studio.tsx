@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { type CanvasState, SnippetCanvas } from "@/components/SnippetCanvas";
 import { Wordmark } from "@/components/Wordmark";
 import { detectLanguage } from "@/lib/detect";
+import { PROJECT_EXTENSION, projectBlob, readProject } from "@/lib/drafts";
 import { formatCode, formatterFor, toolNameFor } from "@/lib/format";
 import { SHELLS, device } from "@/lib/frames";
 import { languageLabel } from "@/lib/languages";
@@ -333,6 +334,56 @@ export function Studio() {
       say("Screenshot loaded. Every canvas, shadow and frame works on it.");
     },
     [update, updatePane, say, s.leaveFirstRun, snippet.panes, snippet.split],
+  );
+
+  /**
+   * The whole composition, written to a file and read back.
+   *
+   * The link cannot carry a screenshot — the picture would have to fit in the
+   * URL — so a composition holding one had no way of leaving the tab it was
+   * made in except as a flat image. This is that way out: a file holding
+   * everything, written by the browser, opened by the browser, and never sent
+   * anywhere. Sharing one means sending the file, which is the same promise
+   * the rest of the product makes about pasted code.
+   */
+  const projectInput = useRef<HTMLInputElement>(null);
+
+  const saveProject = useCallback(() => {
+    const stem =
+      (snippet.panes[0]?.shot?.alt || snippet.panes[0]?.title || "codeshots")
+        .replace(/\.[^.]+$/, "")
+        .replace(/[^a-z0-9]+/gi, "-")
+        .replace(/^-|-$/g, "")
+        .toLowerCase() || "codeshots";
+    const url = URL.createObjectURL(projectBlob(snippet));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${stem}${PROJECT_EXTENSION}`;
+    a.click();
+    /*
+     * Freed on a timer, not immediately. Revoking the URL in the same turn as
+     * the click races the download in WebKit, which has not necessarily read
+     * the blob by the time `click()` returns.
+     */
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    say(`Saved ${stem}${PROJECT_EXTENSION}. It holds everything, pictures included.`);
+  }, [snippet, say]);
+
+  const openProject = useCallback(
+    async (file: File) => {
+      setBusy("Opening");
+      const result = await readProject(file);
+      setBusy(null);
+      if (typeof result === "string") {
+        say(result, "warn");
+        return;
+      }
+      s.replace(result);
+      s.leaveFirstRun();
+      setActivePaneId(result.panes[0]?.id ?? "");
+      say("Project opened.");
+    },
+    [s.replace, s.leaveFirstRun, say],
   );
 
   /**
@@ -1080,11 +1131,32 @@ export function Studio() {
                 <FooterButton onClick={doCopyEmbed}>Copy embed</FooterButton>
                 <FooterButton onClick={doCopyCode}>Copy code</FooterButton>
               </span>
+              <span className="hidden sm:contents">
+                {/* A composition holding a screenshot cannot be shared by a
+                    link, so this is how it leaves the tab. */}
+                <FooterButton onClick={saveProject}>Save project</FooterButton>
+                <FooterButton onClick={() => projectInput.current?.click()}>Open project</FooterButton>
+              </span>
               <FooterButton onClick={reset}>Start over</FooterButton>
             </div>
           </footer>
         </main>
       </div>
+
+      {/* Projects are JSON rather than pictures, so they get their own. */}
+      <input
+        ref={projectInput}
+        type="file"
+        accept={`${PROJECT_EXTENSION},application/json`}
+        aria-label="Open a Codeshots project"
+        tabIndex={-1}
+        className="sr-only"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void openProject(file);
+        }}
+      />
 
       {/* The file picker both "Replace" and the first-run screen open. */}
       <input
