@@ -101,7 +101,7 @@ output do not pretend to be a source file.
 
 ### It works on screenshots too
 
-![A screenshot inside a browser frame, on a generated canvas](docs/screenshot.png)
+![The Codeshots landing page, pasted in as a screenshot and dressed in a browser frame](docs/screenshot.png)
 
 Paste or drop any image and it becomes the subject. Every canvas, padding,
 corner radius, shadow, lean, reflection and device shell works on it, because
@@ -124,15 +124,25 @@ The device is drawn over the picture while you work, translucent, with the
 screen marked, and so is the pane beside it. That is the only way to answer the
 question anybody actually has, which is how much of this fits.
 
+![A screenshot on a desktop display, with a box, an arrow and a label on it](docs/marked.png)
+
 Mark it up with boxes, arrows and labels. They are vector and stay vector, so
-they are crisp at any size and still movable afterwards. Redaction is the one
-thing that is not: it re-encodes the picture with those pixels destroyed,
-because a black rectangle drawn over an image leaves the image underneath it in
-the file, and that is a covering rather than a redaction.
+they are crisp at any size and still movable afterwards. The arrow bows, and
+its head is angled to the curve rather than to the straight line between the
+ends, which is the difference between an arrow and a triangle stuck on a line.
+
+Redaction is the one thing that is not vector, deliberately. It re-encodes the
+picture with those pixels destroyed, because a black rectangle drawn over an
+image leaves the image underneath it in the file, and that is a covering rather
+than a redaction. Solid fill rather than a blur, since a pixelated screenshot
+of monospaced text has been brute-forced back more than once.
+
+![A deploy script beside a picture of what it printed, in one editor window](docs/mixed.png)
 
 A pane can hold a picture instead of code, which is how a screenshot sits
 beside the code it is about. The picture is sized to the code it stands next
-to, not the other way round.
+to, not the other way round: a 1400 point screenshot next to a 600 point pane
+made a 2800 point window, and everything then scaled down to fit it.
 
 The image is read in your tab and never uploaded, which has one honest
 consequence: a composition holding a screenshot cannot be shared by link, since
@@ -196,7 +206,7 @@ shadow in.
 | `npm run build` | static export to `out/` |
 | `npm run typecheck` | the app and the Worker, as separate projects |
 | `npm run icons` | regenerate `src/lib/generated/icons.ts` from Devicon |
-| `npm run readmeshots` | regenerate the pictures in this file |
+| `npm run readmeshots` | regenerate the pictures in this file, from `out/` |
 | `npm run visitors` | new against returning, read from Analytics Engine |
 
 ### Checks
@@ -314,6 +324,7 @@ Made by [@pixperk](https://x.com/pixperk) &nbsp;·&nbsp;
 [pixperk.tech](https://pixperk.tech) &nbsp;·&nbsp;
 [Buy me a coffee](https://www.buymeacoffee.com/pixperk)
 
-<sub>Every picture in this file was made by Codeshots. `npm run readmeshots`.</sub>
+<sub>Every picture in this file was made by Codeshots, including the ones with
+Codeshots in them. `npm run readmeshots`.</sub>
 
 </div>

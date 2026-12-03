@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SnippetCanvas } from "@/components/SnippetCanvas";
-import { DEFAULT_SNIPPET, type Snippet, newPane } from "@/lib/snippet";
+import { DEFAULT_SNIPPET, type Snippet, newPane, shotPane } from "@/lib/snippet";
 
 /**
  * Stills of the product, rendered by the product.
@@ -25,9 +25,24 @@ export type ShowcaseId =
   | "ed-zed"
   | "ed-sublime"
   | "ed-neovim"
+  | "focus"
+  | "marked"
+  | "mixed"
   | "hero";
 
 const BASE_PANE = DEFAULT_SNIPPET.panes[0];
+
+/**
+ * The one picture on this page that is a picture.
+ *
+ * Everything else here is rendered live, which the page can do because every
+ * other example is code and code is text. The screenshot half cannot be: to
+ * show what this does to an image there has to be an image. It is our own
+ * terminal export — which is exactly what somebody pasting into this is doing
+ * — and `npm run readmeshots` writes it beside the README's pictures, so it
+ * cannot drift away from them.
+ */
+const SAMPLE = { src: "/landing/sample.png", w: 352, h: 287, alt: "a terminal window" };
 
 /** One snippet per editor, identical but for the chrome, so the comparison is fair. */
 function editorExample(editor: Snippet["editor"], theme: string): Snippet {
@@ -93,6 +108,76 @@ export function useDebounced<T>(value: T, ms = 300): T {
   return settled;
 }`,
       }),
+    ],
+  },
+
+  /**
+   * One line focused, which dims everything else.
+   *
+   * The difference between a picture of some code and a picture of the point
+   * being made, and the feature nothing else on this page shows.
+   */
+  focus: {
+    ...DEFAULT_SNIPPET,
+    theme: "vitesse-dark",
+    background: "horizon-dawn",
+    fontSize: 13,
+    padding: 30,
+    radius: 10,
+    shadow: 2,
+    statusBar: true,
+    panes: [
+      newPane({
+        lang: "typescript",
+        title: "cache.ts",
+        ghostTabs: [],
+        marks: { 5: "focus", 7: "warn" },
+        code: `export function cache<T>(load: () => Promise<T>) {\n  let pending: Promise<T> | null = null;\n\n  return () => {\n    pending ??= load().finally(() => {\n      pending = null;\n    });\n    return pending;\n  };\n}`,
+      }),
+    ],
+  },
+
+  /** A pasted picture, marked up, on a monitor. */
+  marked: {
+    ...DEFAULT_SNIPPET,
+    background: "horizon-deep",
+    device: "monitor",
+    frame: "none",
+    shotFit: "fit",
+    padding: 24,
+    radius: 10,
+    shadow: 2,
+    reflection: 0.22,
+    panes: [
+      shotPane({
+        ...SAMPLE,
+        marks: [
+          { id: "a", kind: "box", colour: "#E5484D", x: 0.12, y: 0.52, x2: 0.88, y2: 0.66 },
+          { id: "b", kind: "arrow", colour: "#F5A524", x: 0.86, y: 0.88, x2: 0.66, y2: 0.69 },
+          { id: "c", kind: "text", colour: "#F5A524", x: 0.1, y: 0.8, x2: 0.1, y2: 0.8, text: "the slow step" },
+        ],
+      }),
+    ],
+  },
+
+  /** Code and the picture of what it printed, in one window. */
+  mixed: {
+    ...DEFAULT_SNIPPET,
+    split: "row",
+    background: "ribbon-dusk",
+    theme: "vitesse-dark",
+    fontSize: 12,
+    padding: 26,
+    radius: 10,
+    shadow: 2,
+    panes: [
+      newPane({
+        lang: "bash",
+        title: "deploy.sh",
+        ghostTabs: [],
+        code: `#!/usr/bin/env bash\nset -euo pipefail\n\nnpm run build\nwrangler deploy --minify\n\necho "live on codeshots.app"`,
+      }),
+      shotPane({ ...SAMPLE, alt: "what it printed" }),
     ],
   },
 

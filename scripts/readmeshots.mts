@@ -21,6 +21,19 @@ import { DEFAULT_SNIPPET, type Snippet, newPane , shotPane } from "../src/lib/sn
 
 const OUT = "docs";
 
+/** The code beside the picture it builds, in the mixed example. */
+const HERO_TSX = `export function Hero({ languages }: { languages: number }) {
+  return (
+    <section className="hero">
+      <h1>Paste your code. Get a picture of it.</h1>
+      <p>{languages} languages, formatted before they are drawn.</p>
+      <Link href="/studio">Open the studio</Link>
+    </section>
+  );
+}
+`;
+
+
 const TS = `export async function retry<T>(
   work: () => Promise<T>,
   { tries = 3, base = 200 }: { tries?: number; base?: number } = {},
@@ -227,44 +240,50 @@ for (const shot of SHOTS) {
   console.log(`composed ${shot.name}  ${width}x${height}`);
 }
 
-{
-  const { readFileSync } = await import("node:fs");
-  const png = readFileSync(`${OUT}/terminal.png`);
-  const shot = {
-    src: `data:image/png;base64,${png.toString("base64")}`,
-    w: 622,
-    h: 507,
-    alt: "A terminal window",
-  };
-  const snippet: Snippet = {
-    ...DEFAULT_SNIPPET,
-    background: "horizon-dusk",
-    padding: 64,
-    shadow: 3,
-    radius: 12,
-    frame: "mac",
-    device: "browser",
-    url: "codeshots.app/studio",
-    reflection: 0.25,
-    panes: [shotPane(shot)],
-  };
-  const { svg, width, height } = await renderSvg(await compose(snippet), { embedFonts: false });
-  await writeFile(`${OUT}/screenshot.svg`, svg);
-  svgs.push({ name: "screenshot", width, height });
-  console.log(`composed screenshot  ${width}x${height}`);
-}
+const TYPES: Record<string, string> = {
+  ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8",
+};
 
-const TYPES: Record<string, string> = { ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+/*
+ * `docs/`, `public/` and the built site, in that order.
+ *
+ * The built site is here so one of the pictures can have the landing page in
+ * it: the screenshot half of the product is best illustrated by a screenshot
+ * of something real, and the most honest something real to hand is this
+ * project's own front page. It is a soft dependency — with no `out/` the
+ * picture is skipped and the rest are made as usual.
+ */
 const server = createServer(async (req, res) => {
   const url = (req.url ?? "/").split("?")[0];
-  const path = url.startsWith(`/${OUT}/`) ? join(process.cwd(), url) : join(process.cwd(), "public", url);
-  try {
-    const body = await readFile(path);
-    res.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" });
-    res.end(body);
-  } catch {
-    res.writeHead(404).end();
+  const roots = url.startsWith(`/${OUT}/`)
+    ? [join(process.cwd(), url)]
+    : [
+        join(process.cwd(), "public", url),
+        join(process.cwd(), "out", url),
+        join(process.cwd(), "out", url.replace(/\/$/, ""), "index.html"),
+        join(process.cwd(), "out", `${url.replace(/\/$/, "")}.html`),
+      ];
+
+  for (const path of roots) {
+    try {
+      const body = await readFile(path);
+      res.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" });
+      res.end(body);
+      return;
+    } catch {
+      // The next root, or a 404 once they are exhausted.
+    }
   }
+  res.writeHead(404).end();
 });
 await new Promise<void>((r) => server.listen(4700, r));
 
@@ -283,6 +302,129 @@ await new Promise<void>((r) => server.listen(4700, r));
 const MAX_EDGE = 1600;
 
 const browser = await chromium.launch();
+
+/*
+ * The screenshot half, illustrated by a real screenshot.
+ *
+ * The subject is this project's own landing page, captured from the built
+ * site a moment ago. Anything else here would be either a stock picture, which
+ * is a lie about what the feature is for, or another of our own exports, which
+ * is a tool photographing itself. A front page is the ordinary thing somebody
+ * pastes into this.
+ *
+ * It needs the built site, so it is skipped rather than failed when `out/` is
+ * not there. The rest of the pictures do not depend on it.
+ */
+/*
+ * A sample picture for the landing page, written where the site can serve it.
+ *
+ * The landing page renders everything live and checks nothing in, which it can
+ * do because every example there is code and code is text. The screenshot half
+ * cannot be: to show what the product does to a picture, there has to be a
+ * picture. This is the smallest honest one — our own terminal export, which is
+ * exactly what somebody pasting into this is doing — and it is written by the
+ * same script that makes the README's pictures, so it cannot go stale on its
+ * own.
+ */
+const landing = await (async () => {
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 })).newPage();
+  try {
+    const response = await page.goto("http://127.0.0.1:4700/", { waitUntil: "load", timeout: 15_000 });
+    if (!response?.ok()) return null;
+    await page.evaluate(() => document.fonts.ready);
+    // The reveal animations settle, and the hero finishes rendering itself.
+    await page.waitForTimeout(3500);
+    const buffer = await page.screenshot();
+    return { src: `data:image/png;base64,${buffer.toString("base64")}`, w: 1280, h: 860, alt: "The Codeshots landing page" };
+  } catch {
+    return null;
+  } finally {
+    await page.close();
+  }
+})();
+
+if (!landing) {
+  console.log("no built site on out/, so the screenshot pictures are skipped. Run `npm run build` first.");
+} else {
+  const base: Snippet = {
+    ...DEFAULT_SNIPPET,
+    background: "horizon-dusk",
+    padding: 64,
+    shadow: 3,
+    radius: 12,
+    frame: "mac",
+    device: "browser",
+    url: "codeshots.app",
+    reflection: 0.25,
+    panes: [shotPane(landing)],
+  };
+
+  /*
+   * Marked up, and on a monitor.
+   *
+   * Two claims in one picture, because the README does not need two. The marks
+   * are the obvious one; the monitor is the one nothing else here shows — that
+   * a pasted image gets the device shells, the stand and the reflection
+   * exactly as code does, because none of them ever asked what was inside the
+   * window.
+   *
+   * Three marks, deliberately, and not eight: one box around what matters, one
+   * arrow at it, one label.
+   */
+  const marked: Snippet = {
+    ...base,
+    device: "monitor",
+    frame: "none",
+    shotFit: "fit",
+    padding: 72,
+    reflection: 0.3,
+    panes: [
+      shotPane({
+        ...landing,
+        marks: [
+          // Framing the whole claim rather than slicing through it: the
+          // headline, the sentence under it and the button are one thing.
+          { id: "a", kind: "box", colour: "#E5484D", x: 0.05, y: 0.1, x2: 0.63, y2: 0.46 },
+          { id: "b", kind: "arrow", colour: "#F5A524", x: 0.88, y: 0.7, x2: 0.66, y2: 0.48 },
+          { id: "c", kind: "text", colour: "#F5A524", x: 0.7, y: 0.74, x2: 0.7, y2: 0.74, text: "this bit" },
+        ],
+      }),
+    ],
+  };
+
+  /*
+   * Code and a picture in one window, which is the layout this was all for:
+   * the snippet on the left, what it produced on the right.
+   */
+  const mixed: Snippet = {
+    ...DEFAULT_SNIPPET,
+    background: "horizon-dusk",
+    padding: 56,
+    shadow: 3,
+    radius: 12,
+    frame: "mac",
+    split: "row",
+    sidebar: false,
+    activityBar: false,
+    minimap: false,
+    panes: [
+      newPane({ lang: "typescript", title: "hero.tsx", code: HERO_TSX, ghostTabs: [] }),
+      shotPane({ ...landing, alt: "the page it builds" }),
+    ],
+  };
+
+  for (const [name, snippet] of [
+    ["screenshot", base],
+    ["marked", marked],
+    ["mixed", mixed],
+  ] as const) {
+    const { svg, width, height } = await renderSvg(await compose(snippet), { embedFonts: false });
+    await writeFile(`${OUT}/${name}.svg`, svg);
+    svgs.push({ name, width, height });
+    console.log(`composed ${name}  ${width}x${height}`);
+  }
+}
+
 for (const { name, width, height } of svgs) {
   const scale = Math.min(2, MAX_EDGE / Math.max(width, height));
   const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale })).newPage();
@@ -292,6 +434,32 @@ for (const { name, width, height } of svgs) {
   await page.screenshot({ path: `${OUT}/${name}.png` });
   console.log(`${OUT}/${name}.png`);
   await page.close();
+
+  /*
+   * A sample picture for the landing page, written where the site can serve
+   * it.
+   *
+   * The landing page renders everything live and checks nothing in, which it
+   * can do because every example there is code, and code is text. The
+   * screenshot half cannot be: to show what this does to a picture there has
+   * to be a picture. This is the smallest honest one — our own terminal
+   * export, which is exactly what somebody pasting into this is doing — and it
+   * is written by the same script as the README's pictures, so it cannot go
+   * stale on its own.
+   *
+   * At its natural size, not at twice it, because it is a tile on a page
+   * rather than a picture somebody will open.
+   */
+  if (name === "terminal") {
+    await mkdir("public/landing", { recursive: true });
+    const small = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage();
+    await small.goto(`http://127.0.0.1:4700/${OUT}/${name}.svg`, { waitUntil: "load" });
+    await small.evaluate(() => document.fonts.ready);
+    await small.waitForTimeout(400);
+    await small.screenshot({ path: "public/landing/sample.png" });
+    await small.close();
+    console.log("public/landing/sample.png");
+  }
 }
 
 await browser.close();

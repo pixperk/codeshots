@@ -138,6 +138,42 @@ export default async function Home() {
         </div>
       </section>
 
+      {/* --- Line marks. -----------------------------------------------------
+          The feature that changes what a picture is *for*, and the one the
+          page had no example of: every other render here shows a nice-looking
+          file, which is a picture of some code rather than a picture of a
+          point. Two tiles, because a diff and a focus are the two things
+          people are actually arguing with.
+          ------------------------------------------------------------------- */}
+      <section className="mx-auto w-full max-w-[1180px] px-5 py-24 sm:px-8 lg:py-32">
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-16">
+          <div className="reveal-soft min-w-0">
+            <h2 className="font-display text-title">Mark the line you are arguing about</h2>
+            <p className="mt-5 text-body text-graphite">
+              Click the gutter to focus a line and everything else dims, or mark one added, removed or warned. Two
+              panes side by side, each with a caption, make a before and an after one picture instead of two that
+              somebody has to staple together in their head.
+            </p>
+            <p className="mt-5 text-body text-graphite">
+              This is the difference between a picture of some code and a picture of the point you are making.
+            </p>
+          </div>
+
+          <div className="stagger grid min-w-0 gap-7 sm:grid-cols-2">
+            <Tile
+              id="split"
+              title="Before and after"
+              body="Two panes, two captions, the removed lines marked in one and the added lines in the other."
+            />
+            <Tile
+              id="focus"
+              title="One line focused"
+              body="The rest dims. A warned line keeps its mark, so the caveat travels with the claim."
+            />
+          </div>
+        </div>
+      </section>
+
       {/* --- Canvases. ------------------------------------------------------ */}
       <section className="border-rule border-y py-20 lg:py-24">
         <div className="mx-auto mb-10 w-full max-w-[1180px] px-5 sm:px-8">
@@ -149,6 +185,48 @@ export default async function Home() {
           </p>
         </div>
         <CanvasGallery />
+      </section>
+
+      {/* --- Screenshots. ----------------------------------------------------
+          The other half of the product, paid off.
+
+          The demo section promises it in one line and nothing on the page
+          backed that up, so anybody who came here with a screenshot rather
+          than a snippet had to take it on trust. One section, two pictures:
+          enough to be believed, not so much that the page becomes about it.
+          ------------------------------------------------------------------- */}
+      <section className="mx-auto w-full max-w-[1180px] px-5 py-24 sm:px-8 lg:py-32">
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:gap-16">
+          <div className="reveal-soft min-w-0">
+            <h2 className="font-display text-title">A screenshot gets the same treatment</h2>
+            <p className="mt-5 text-body text-graphite">
+              Paste or drop any image and it becomes the subject. Every canvas, shadow, frame, lean and device here
+              works on it, because none of them ever asked what was inside the window.
+            </p>
+            <p className="mt-5 text-body text-graphite">
+              Crop it, trim its edges, turn it, stretch it to the shape of the screen it is going into. Mark it up
+              with boxes, arrows and labels, which stay vector in the export and stay movable afterwards.
+            </p>
+            <p className="mt-5 text-body text-graphite">
+              Redaction is the one thing that is not reversible, deliberately. It destroys those pixels rather than
+              covering them, because a black rectangle drawn over an image leaves the image underneath it in the
+              file.
+            </p>
+          </div>
+
+          <div className="stagger grid min-w-0 gap-7 sm:grid-cols-2">
+            <Tile
+              id="marked"
+              title="Marked up"
+              body="A box, an arrow and a label, on a display with a reflection under it."
+            />
+            <Tile
+              id="mixed"
+              title="Beside your code"
+              body="A pane can hold a picture, so the command and what it printed are one image."
+            />
+          </div>
+        </div>
       </section>
 
       {/* --- Vector. -------------------------------------------------------- */}
