@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SnippetCanvas } from "@/components/SnippetCanvas";
-import { DEFAULT_SNIPPET, PRESETS, type Pane, type Snippet, newPane } from "@/lib/snippet";
+import { DEFAULT_SNIPPET, PRESETS, type Pane, type Snippet, isShotOnly, newPane } from "@/lib/snippet";
 
 /**
  * The studio's phone edition: take the picture away, pick a look, done.
@@ -88,7 +88,7 @@ export function PhoneBar({
         {/* No formatter with a screenshot on the canvas: there is no code for
             it to reprint, and a button saying so is still a button about a
             file that is not there. */}
-        {snippet.shot ? null : (
+        {isShotOnly(snippet) ? null : (
           <button
             type="button"
             onClick={onFormat}

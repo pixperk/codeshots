@@ -145,7 +145,17 @@ function filenameFor(req: ExportRequest): string {
   // A screenshot is named after itself, not after a code pane that is not
   // being drawn. Saving a picture of a dashboard as `retry.png` is the kind of
   // small wrongness nobody reports and everybody has to rename by hand.
-  const title = (snippet.shot?.alt || snippet.panes[0]?.title || snippet.title).trim();
+  /*
+   * Named after the first pane, whatever that pane holds.
+   *
+   * A composition that is only a screenshot is named after the screenshot,
+   * which is the whole point: a pasted picture of somebody's dashboard used to
+   * download as `retry.ts.png`, after a code pane that was not being drawn.
+   * One with code first is named after the code, because that is the subject
+   * and the picture beside it is the illustration.
+   */
+  const first = snippet.panes[0];
+  const title = (first?.shot?.alt || first?.title || snippet.title).trim();
   const stem =
     (title ? title.replace(/\.[^.]+$/, "") : (snippet.panes[0]?.lang ?? "snippet"))
       .toLowerCase()

@@ -421,6 +421,132 @@ await page.getByRole("button", { name: /^Save$/ }).click();
 const file = await dl;
 check("the export is named after the screenshot", file.suggestedFilename() === "dashboard.png", file.suggestedFilename());
 
+// --- code and a screenshot in one picture --------------------------------
+/*
+ * A picture is a pane, so a picture beside code is the split layout doing what
+ * it already did. These check the three things that were not free.
+ */
+/*
+ * From a clean slate, deliberately.
+ *
+ * Everything above leaves the composition leaning on a phone with its chrome
+ * stood down, and a handset keeps only the first pane — two panes do not go on
+ * a screen three hundred points across. Run from there, every assertion below
+ * would have been made about a composition that had quietly dropped the thing
+ * being tested. "Start over" is the product's own way back.
+ */
+await page.getByRole("button", { name: "Start over" }).click();
+await page.waitForTimeout(1500);
+await page
+  .getByRole("button", { name: /Skip/ })
+  .click()
+  .catch(() => {});
+await page.waitForTimeout(2000);
+
+const codeOnly = await page.evaluate(() => {
+  const vb = document.querySelector('[aria-label="Snippet preview"] svg')?.getAttribute("viewBox") ?? "";
+  return Number(vb.split(" ")[2] || 0);
+});
+
+await page.getByRole("tab", { name: "Panes" }).click();
+await page.waitForTimeout(400);
+const picker = page.waitForEvent("filechooser");
+await page.getByRole("button", { name: "Add a screenshot" }).click();
+await (await picker).setFiles("docs/terminal.png");
+await page.waitForTimeout(3000);
+
+const mixed = await page.evaluate(() => {
+  const svg = document.querySelector('[aria-label="Snippet preview"] svg');
+  const vb = svg?.getAttribute("viewBox") ?? "";
+  return {
+    width: Number(vb.split(" ")[2] || 0),
+    images: svg?.querySelectorAll("image").length ?? 0,
+    // Line numbers: the chrome stays, because a window holding a code pane
+    // really is an editor even when the pane beside it holds a picture.
+    gutter: [...(svg?.querySelectorAll("text") ?? [])].filter((t) => /^\d+$/.test(t.textContent ?? "")).length,
+    textareas: document.querySelectorAll("textarea[data-pane]").length,
+    // The picture mark's own blue tile, which no language mark uses.
+    imageMarks: [...(svg?.querySelectorAll("path") ?? [])].filter((pth) => pth.getAttribute("fill") === "#4C8DB8")
+      .length,
+  };
+});
+check("a screenshot sits beside the code", mixed.images === 1 && mixed.gutter > 0, JSON.stringify(mixed));
+check("and it is marked as a picture, not as plain text", mixed.imageMarks > 0, `${mixed.imageMarks} picture marks`);
+check(
+  "only the code pane can be typed into",
+  mixed.textareas === 1,
+  `${mixed.textareas} text boxes for 2 panes`,
+);
+/*
+ * The size assertion, which is the one that broke.
+ *
+ * A screenshot's natural size is the screenshot, so a 1400-point one beside a
+ * 600-point code pane made a 2800-point window — and the preview then scaled
+ * the whole thing down to fit, which looks exactly like the code shrinking.
+ * A picture sized to the code it sits beside roughly doubles the width, never
+ * quadruples it.
+ */
+check(
+  "and the code keeps its size: the picture does not take the room",
+  mixed.width > codeOnly && mixed.width < codeOnly * 2.1,
+  `${mixed.width} against ${codeOnly} on its own`,
+);
+
+/*
+ * The pane is the picture's shape, whatever else is on screen.
+ *
+ * The width was settled against the code pane's own height, and then the area
+ * grew — for a sidebar taller than the code, for a device screen, for the
+ * chrome's minimum — leaving the pane taller than the width was computed for,
+ * so `slice` cropped the picture hard. Switching the file explorer on was
+ * enough to turn a photograph into a narrow strip of itself.
+ */
+await page.getByRole("tab", { name: "Editor" }).click();
+await page.waitForTimeout(400);
+for (const name of ["File explorer", "Activity bar"]) {
+  const box = page.getByRole("checkbox", { name });
+  if ((await box.count()) && !(await box.first().isChecked())) await box.first().click();
+}
+await page.waitForTimeout(2500);
+
+const fit = await page.evaluate(async () => {
+  const im = document.querySelector('[aria-label="Snippet preview"] svg image');
+  const img = new Image();
+  await new Promise((r) => {
+    img.onload = r;
+    img.onerror = r;
+    img.src = im?.getAttribute("href") ?? "";
+  });
+  const boxed = Number(im?.getAttribute("width")) / Number(im?.getAttribute("height"));
+  return { boxed, real: img.naturalWidth / img.naturalHeight };
+});
+check(
+  "the picture's pane is the picture's shape, so nothing is cropped away",
+  Math.abs(fit.boxed - fit.real) < 0.02,
+  `pane ${fit.boxed.toFixed(3)} against image ${fit.real.toFixed(3)}`,
+);
+
+await page.getByRole("main").getByRole("button", { name: "Edit image" }).click();
+await page.waitForTimeout(900);
+check(
+  "the editor shows the other pane, so the fit can be judged",
+  (await page.locator('[data-frame="sibling"]').count()) === 1,
+);
+await page.getByRole("button", { name: "Done" }).click();
+await page.waitForTimeout(600);
+
+// With code first, the code is the subject and the picture is the
+// illustration, so the file is named after the code.
+const mixedDl = page.waitForEvent("download", { timeout: 30_000 });
+await page.getByRole("button", { name: /^Save$/ }).click();
+const mixedFile = await mixedDl;
+check(
+  "a mixed picture is named after its first pane",
+  mixedFile.suggestedFilename() === "retry.png",
+  mixedFile.suggestedFilename(),
+);
+
+
 // A link cannot carry an 8 MB image, and saying nothing would lose it silently.
 await page.getByRole("button", { name: "Copy link" }).click();
 // The message is read from the live region, which takes a moment to fill.

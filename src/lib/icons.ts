@@ -97,6 +97,30 @@ export function fileMark(lang: string): FileMark {
   return { kind: "letters", fill: "#6B7280", text: lang.slice(0, 2).toUpperCase(), ink: LIGHT };
 }
 
+/**
+ * A picture, for a pane holding one.
+ *
+ * Drawn here rather than taken from Devicon, which marks languages and tools
+ * and has nothing for "this is an image" — and a pane showing a screenshot was
+ * getting the grey tile with its language's initials on it, so a dashboard
+ * screenshot was labelled TX for plain text. Every editor marks an image file
+ * with a picture, and this is that: a tile, two hills and a sun.
+ */
+export const IMAGE_MARK: FileMark = {
+  kind: "icon",
+  icon: {
+    viewBox: "0 0 24 24",
+    color: "#4C8DB8",
+    paths: [
+      { d: "M3.2 6A2.8 2.8 0 0 1 6 3.2h12A2.8 2.8 0 0 1 20.8 6v12A2.8 2.8 0 0 1 18 20.8H6A2.8 2.8 0 0 1 3.2 18z", fill: "#4C8DB8" },
+      // The hills meet the tile's lower edge, so the glyph reads as a picture
+      // rather than as two triangles floating in a square.
+      { d: "M3.2 17.6 9 10.4l4.2 5.2 2.3-2.6 5.3 6.1v-1.1A2.8 2.8 0 0 1 18 20.8H6a2.8 2.8 0 0 1-2.8-2.8z", fill: "#FFFFFF", opacity: 0.92 },
+      { d: "M16.4 9.1a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 0 1 3.4 0", fill: "#FFFFFF", opacity: 0.85 },
+    ],
+  },
+};
+
 /** The editor's own mark, for window chrome that wants one. */
 export function editorMark(id: string): Icon | undefined {
   return ICONS[`editor:${id}`];

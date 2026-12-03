@@ -55,7 +55,14 @@ type Box = { x: number; y: number; w: number; h: number };
  * picture by a title bar is worse than no guide: it is confidently wrong about
  * the one number somebody opened it to find out.
  */
-export type FrameGuide = { metrics: Metrics; device: Device; shell: ShellColors };
+export type FrameGuide = {
+  metrics: Metrics;
+  /** Null with no device, where the window itself is the thing to fit into. */
+  device: Device | null;
+  shell: ShellColors;
+  /** Which pane holds the picture being edited. */
+  paneId: string;
+};
 
 /**
  * Where the picture, the screen and the body sit while editing.
@@ -68,23 +75,46 @@ export type FrameGuide = { metrics: Metrics; device: Device; shell: ShellColors 
 function stageFor(w: number, h: number, frame: FrameGuide | null, fit: ShotFit) {
   const ai = w / h;
 
-  if (!frame || frame.device.screenRatio === null) {
+  if (!frame) {
     const image = { x: 0, y: 0, w, h };
-    return { total: image, image, screen: null, body: null, area: null, radius: 0 };
+    return { total: image, image, screen: null, body: null, area: null, siblings: [], radius: 0 };
   }
 
   const m = frame.metrics;
   const winX = m.shellX + m.windowInShellX;
   const winY = m.shellY + m.windowInShellY;
 
-  // Where the renderer puts the image: the editor area, inset from the window
-  // by whatever chrome and safe area the device asked for.
-  const area: Box = {
-    x: winX + m.editorArea.x,
-    y: winY + m.editorArea.y,
-    w: m.editorArea.w,
-    h: m.editorArea.h,
-  };
+  /*
+   * Where this pane's picture is actually drawn.
+   *
+   * The pane's own box, less its tab strip, its breadcrumb and its caption,
+   * because those are drawn over the top of it rather than in it. Taken from
+   * the renderer's metrics rather than worked out again here: a guide that
+   * disagrees with the export by a tab strip is worse than no guide, since it
+   * is confidently wrong about the one number somebody opened it to find.
+   */
+  const group = m.groups.find((g) => g.pane.id === frame.paneId) ?? m.groups[0];
+  const area: Box = group
+    ? {
+        x: winX + group.box.x,
+        y: winY + group.box.y + group.tabBarH + group.breadcrumbH,
+        w: group.box.w,
+        h: group.box.h - group.tabBarH - group.breadcrumbH - group.captionH,
+      }
+    : { x: winX + m.editorArea.x, y: winY + m.editorArea.y, w: m.editorArea.w, h: m.editorArea.h };
+
+  /*
+   * The other panes, in their real places.
+   *
+   * Without these, stretching a screenshot that shares a window with a code
+   * pane is done against a rectangle floating in nothing, and the question
+   * being asked — does this sit well beside that — has nothing in the picture
+   * to answer it. They are drawn as blocks rather than rendered, because the
+   * render is on the canvas behind this and the job here is placement.
+   */
+  const siblings = m.groups
+    .filter((g) => g !== group)
+    .map((g) => ({ box: { x: winX + g.box.x, y: winY + g.box.y, w: g.box.w, h: g.box.h }, pane: g.pane }));
 
   // The same two words the renderer uses: `slice` covers the box and spills,
   // `meet` fits inside it and leaves bands.
@@ -93,23 +123,37 @@ function stageFor(w: number, h: number, frame: FrameGuide | null, fit: ShotFit) 
   const image: Box = { x: area.x + (area.w - iw) / 2, y: area.y + (area.h - ih) / 2, w: iw, h: ih };
 
   const screen: Box = { x: winX, y: winY, w: m.windowW, h: m.windowH };
-  // The body, not the shell box: the shell box includes a monitor's stand, and
-  // a stand is not something anybody is fitting a screenshot into.
-  const body: Box = { x: m.shellX + (m.lidW ? m.lidX : 0), y: m.shellY, w: m.lidW || m.shellW, h: m.lidH || m.shellH };
+  /*
+   * The body, not the shell box: the shell box includes a monitor's stand, and
+   * a stand is not something anybody is fitting a screenshot into. With no
+   * device there is no body, and the window is the only edge that matters.
+   */
+  const body: Box | null = frame.device
+    ? { x: m.shellX + (m.lidW ? m.lidX : 0), y: m.shellY, w: m.lidW || m.shellW, h: m.lidH || m.shellH }
+    : null;
 
   // Everything that has to be visible, including whatever the picture spills
   // past the device, because the spill is the answer to "how much fits".
-  const x0 = Math.min(body.x, image.x);
-  const y0 = Math.min(body.y, image.y);
+  const bounds = [screen, image, ...siblings.map((sib) => sib.box), ...(body ? [body] : [])];
+  const x0 = Math.min(...bounds.map((b) => b.x));
+  const y0 = Math.min(...bounds.map((b) => b.y));
   const total: Box = {
     x: x0,
     y: y0,
-    w: Math.max(body.x + body.w, image.x + image.w) - x0,
-    h: Math.max(body.y + body.h, image.y + image.h) - y0,
+    w: Math.max(...bounds.map((b) => b.x + b.w)) - x0,
+    h: Math.max(...bounds.map((b) => b.y + b.h)) - y0,
   };
 
   const shift = (b: Box): Box => ({ x: b.x - x0, y: b.y - y0, w: b.w, h: b.h });
-  return { total, image: shift(image), screen: shift(screen), body: shift(body), area: shift(area), radius: m.windowW };
+  return {
+    total,
+    image: shift(image),
+    screen: shift(screen),
+    body: body ? shift(body) : null,
+    area: shift(area),
+    siblings: siblings.map((sib) => ({ box: shift(sib.box), pane: sib.pane })),
+    radius: m.windowW,
+  };
 }
 
 export function ImageEditor({
@@ -272,6 +316,15 @@ export function ImageEditor({
   const crisp = k > 1.05 ? ({ imageRendering: "pixelated" } as const) : undefined;
   const boxW = stage.total.w * k;
   const boxH = stage.total.h * k;
+
+  /** The picture inside its own footprint: offset, size and turn. */
+  const inner = {
+    left: `${(50 * (1 - view.w / bound.w)).toFixed(4)}%`,
+    top: `${(50 * (1 - view.h / bound.h)).toFixed(4)}%`,
+    width: `${((view.w / bound.w) * 100).toFixed(4)}%`,
+    height: `${((view.h / bound.h) * 100).toFixed(4)}%`,
+    transform: `rotate(${view.angle}deg) scale(${view.mirrorX ? -1 : 1}, ${view.mirrorY ? -1 : 1})`,
+  };
 
   /** Display pixels per image pixel, which is all the handles need to know. */
   const perPixel = { x: (stage.image.w * k) / bound.w, y: (stage.image.h * k) / bound.h };
@@ -518,34 +571,143 @@ export function ImageEditor({
        */}
       <div ref={room} className="relative flex min-h-0 flex-1 items-center justify-center p-4 sm:p-6">
         <div className="relative" style={{ width: boxW, height: boxH }}>
-          {/* The footprint, which is what the device sees. */}
+          {/* The footprint, which is what the pane sees. */}
           <div className="absolute" data-frame="picture" style={pc(stage.image, stage.total)}>
             {/* The picture itself, inside its footprint, turned. At rest the
                 two are the same box and this costs nothing. */}
-            <div
-              className="absolute"
-              data-frame="image"
-              style={{
-                left: `${(50 * (1 - view.w / bound.w)).toFixed(4)}%`,
-                top: `${(50 * (1 - view.h / bound.h)).toFixed(4)}%`,
-                width: `${((view.w / bound.w) * 100).toFixed(4)}%`,
-                height: `${((view.h / bound.h) * 100).toFixed(4)}%`,
-                transform: `rotate(${view.angle}deg) scale(${view.mirrorX ? -1 : 1}, ${view.mirrorY ? -1 : 1})`,
-              }}
-            >
+            <div className="absolute" data-frame="image" style={inner}>
               <img
                 src={shot.src}
                 alt={shot.alt}
                 className="block h-full w-full"
                 style={{ objectFit: "fill", ...crisp }}
               />
-              {tool === "transform" ? (
-                <StretchHandles
-                  size={{ w: view.w, h: view.h }}
-                  perPixel={perPixel}
-                  angle={view.angle}
-                  onSize={stretch}
+            </div>
+          </div>
+
+          {/*
+           * What falls outside the pane, dimmed.
+           *
+           * The rule everywhere else in this editor is that dim means lost,
+           * and it only held while the picture was spilling past a device,
+           * where outside the device is plainly outside. In a split window the
+           * spill lands on the pane next door, drawn at full strength over the
+           * top of it, which reads as the picture being broken rather than as
+           * the picture being cropped. Four cheap rectangles round the pane put
+           * the rule back: what is dim is what the pane will not show.
+           */}
+          {stage.area ? (
+            <>
+              <div className="pointer-events-none absolute inset-x-0 top-0 bg-void/60" style={{ height: pct(stage.area.y, stage.total.h) }} aria-hidden />
+              <div
+                className="pointer-events-none absolute inset-x-0 bottom-0 bg-void/60"
+                style={{ top: pct(stage.area.y + stage.area.h, stage.total.h) }}
+                aria-hidden
+              />
+              <div
+                className="pointer-events-none absolute left-0 bg-void/60"
+                style={{
+                  top: pct(stage.area.y, stage.total.h),
+                  height: pct(stage.area.h, stage.total.h),
+                  width: pct(stage.area.x, stage.total.w),
+                }}
+                aria-hidden
+              />
+              <div
+                className="pointer-events-none absolute right-0 bg-void/60"
+                style={{
+                  top: pct(stage.area.y, stage.total.h),
+                  height: pct(stage.area.h, stage.total.h),
+                  left: pct(stage.area.x + stage.area.w, stage.total.w),
+                }}
+                aria-hidden
+              />
+            </>
+          ) : null}
+
+          {stage.screen && stage.area ? (
+            <>
+              {/*
+               * The other panes, as blocks where they really sit.
+               *
+               * Enough to place the picture against: a pane is a rectangle
+               * with a name, and which rectangle is which is the whole of what
+               * somebody needs here.
+               */}
+              {stage.siblings.map((sib) => (
+                <div
+                  key={sib.pane.id}
+                  className="pointer-events-none absolute flex items-center justify-center overflow-hidden rounded-[3px] border border-chalk/20 bg-chalk/10"
+                  style={pc(sib.box, stage.total)}
+                  data-frame="sibling"
+                  aria-hidden
+                >
+                  <span className="truncate px-2 font-mono text-[11px] text-chalk/80">
+                    {sib.pane.shot ? sib.pane.shot.alt : sib.pane.title || "code"}
+                  </span>
+                </div>
+              ))}
+
+              {/*
+               * The device, over the picture and letting it through.
+               *
+               * It was drawn as a solid object with the picture inside it,
+               * which is a fine thing to look at and the wrong thing to edit:
+               * the chassis and the panel covered whatever they overlapped, so
+               * the part of the image you were deciding to lose was the part
+               * you could not see. The render lives on the canvas behind this.
+               * Here the device is a guide.
+               */}
+              {stage.body && frame?.device ? (
+                <div
+                  className="pointer-events-none absolute"
+                  style={{
+                    ...pc(stage.body, stage.total),
+                    // Enough chassis to read as a body, not enough to hide
+                    // what is under it.
+                    background: frame.shell.chassis,
+                    opacity: 0.3,
+                    borderRadius: axisRadius(frame.device.bodyRadius * stage.radius, stage.body),
+                    boxShadow: `inset 0 0 0 1px ${frame.shell.chassisEdge}`,
+                  }}
+                  data-frame="body"
+                  aria-hidden
                 />
+              ) : null}
+
+              {/* The window, as an edge rather than a surface: this is the
+                  line the picture has to reach. With a device it is the
+                  screen; without one it is the window itself. */}
+              <div
+                className="pointer-events-none absolute"
+                style={{
+                  ...pc(stage.screen, stage.total),
+                  borderRadius: axisRadius((frame?.device?.screenRadius ?? 0) * stage.radius, stage.screen),
+                  boxShadow: `inset 0 0 0 2px ${frame?.device ? frame.shell.rim : "rgba(245,245,247,0.55)"}`,
+                }}
+                data-frame="screen"
+                aria-hidden
+              />
+
+              {/* Where this pane's picture is drawn, inside the window by
+                  whatever chrome, tab strip and safe area sit above it.
+                  Dashed, because it is the boundary of a region rather than a
+                  physical edge. */}
+              <div
+                className="pointer-events-none absolute border border-chalk/70 border-dashed"
+                style={pc(stage.area, stage.total)}
+                data-frame="area"
+                aria-hidden
+              />
+            </>
+          ) : null}
+
+          {/* Last, so neither the dimming nor the guide can sit on top of a
+              handle somebody is trying to grab. */}
+          <div className="absolute" style={pc(stage.image, stage.total)}>
+            <div className="absolute" style={inner}>
+              {tool === "transform" ? (
+                <StretchHandles size={{ w: view.w, h: view.h }} perPixel={perPixel} angle={view.angle} onSize={stretch} />
               ) : null}
               {tool === "crop" ? (
                 <CropOverlay
@@ -560,56 +722,6 @@ export function ImageEditor({
               ) : null}
             </div>
           </div>
-
-          {stage.body && stage.screen && stage.area ? (
-            <>
-              {/*
-               * The device, over the picture and letting it through.
-               *
-               * It was drawn as a solid object with the picture inside it,
-               * which is a fine thing to look at and the wrong thing to edit:
-               * the chassis and the panel covered whatever they overlapped, so
-               * the part of the image you were deciding to lose was the part
-               * you could not see. The render lives on the canvas behind this.
-               * Here the device is a guide.
-               */}
-              <div
-                className="pointer-events-none absolute"
-                style={{
-                  ...pc(stage.body, stage.total),
-                  // Enough chassis to read as a body, not enough to hide what
-                  // is under it.
-                  background: frame?.shell.chassis,
-                  opacity: 0.3,
-                  borderRadius: axisRadius((frame?.device.bodyRadius ?? 0) * stage.radius, stage.body),
-                  boxShadow: `inset 0 0 0 1px ${frame?.shell.chassisEdge}`,
-                }}
-                data-frame="body"
-                aria-hidden
-              />
-              {/* The screen, as an edge rather than a surface: this is the line
-                  the picture has to reach. */}
-              <div
-                className="pointer-events-none absolute"
-                style={{
-                  ...pc(stage.screen, stage.total),
-                  borderRadius: axisRadius((frame?.device.screenRadius ?? 0) * stage.radius, stage.screen),
-                  boxShadow: `inset 0 0 0 2px ${frame?.shell.rim}`,
-                }}
-                data-frame="screen"
-                aria-hidden
-              />
-              {/* Where the picture is actually drawn, inside the screen by
-                  whatever chrome and safe area the device asked for. Dashed,
-                  because it is the boundary of a region, not a physical edge. */}
-              <div
-                className="pointer-events-none absolute border border-chalk/70 border-dashed"
-                style={pc(stage.area, stage.total)}
-                data-frame="area"
-                aria-hidden
-              />
-            </>
-          ) : null}
         </div>
       </div>
     </div>
@@ -631,6 +743,11 @@ function quarter(angle: number, direction: 1 | -1): number {
  */
 function axisRadius(r: number, box: Box) {
   return `${(r / box.w) * 100}% / ${(r / box.h) * 100}%`;
+}
+
+/** One length as a percentage of another. */
+function pct(v: number, total: number) {
+  return `${(v / total) * 100}%`;
 }
 
 /** A box inside another box, as the percentages CSS wants. */

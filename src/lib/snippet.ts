@@ -40,6 +40,26 @@ export type Pane = {
   wrapAt: number;
   /** A line of text under the pane, for labelling a comparison. */
   caption: string;
+
+  /**
+   * A screenshot, in place of this pane's code.
+   *
+   * A pane holds a picture the same way an editor holds an image file: open
+   * one in VS Code and you get a tab, a breadcrumb and the picture where the
+   * text would be. That is why this lives on the pane rather than on the
+   * composition — it makes a screenshot beside code free, because the split
+   * layout already knows how to put two panes next to each other and does not
+   * care what is in them.
+   *
+   * It also removed a special case rather than adding one: the whole-window
+   * screenshot, which used to be its own branch through the layout and the
+   * renderer, is now simply the case where the only pane holds a picture.
+   *
+   * The image is a data URL read in the tab. Like an uploaded background it
+   * never reaches a server, which also means a composition holding one cannot
+   * be shared by link: the whole picture would have to fit in the URL.
+   */
+  shot?: Shot;
 };
 
 /**
@@ -146,21 +166,6 @@ export type Snippet = {
   /** Language name in the corner of the editor. */
   langBadge: boolean;
 
-  /**
-   * A screenshot, instead of code.
-   *
-   * Everything this product does to a window, it can do to any rectangle: the
-   * generated canvases, the padding, the corner radius, the shadow, the lean,
-   * the reflection, the device shells and the whole export path never ask what
-   * is inside. So a pasted screenshot is not a second product bolted on, it is
-   * the same one pointed at a different subject, and the code path for it is
-   * most of this file doing nothing differently.
-   *
-   * The image is a data URL read in the tab. Like an uploaded background it
-   * never reaches a server, which also means a composition holding one cannot
-   * be shared by link: the whole picture would have to fit in the URL.
-   */
-  shot?: Shot;
   /** Only meaningful with a device, where the screen has its own shape. */
   shotFit: ShotFit;
 
@@ -392,6 +397,36 @@ export const DEFAULT_SNIPPET: Snippet = {
 };
 
 /**
+ * Whether every pane holds a picture.
+ *
+ * The test for "this composition is a screenshot" rather than "this
+ * composition contains one", and the difference decides whether there is any
+ * editor chrome. A lone screenshot is not a file, so a tab strip over it and a
+ * gutter down its side are claims about it that are not true. A screenshot
+ * *beside code* is a different thing: there, the window really is an editor,
+ * and the picture is a file open in it — which is exactly what an editor looks
+ * like with an image open, tab and all.
+ */
+export function isShotOnly(snippet: Snippet): boolean {
+  return snippet.panes.length > 0 && snippet.panes.every((pane) => Boolean(pane.shot));
+}
+
+/** Whether anything here is a picture, which is what a link cannot carry. */
+export function hasShot(snippet: Snippet): boolean {
+  return snippet.panes.some((pane) => Boolean(pane.shot));
+}
+
+/** The first picture in the composition, for naming an export after it. */
+export function firstShot(snippet: Snippet): Shot | undefined {
+  return snippet.panes.find((pane) => pane.shot)?.shot;
+}
+
+/** A pane holding a picture, with the fields code panes need left sensible. */
+export function shotPane(shot: Shot): Pane {
+  return { ...newPane({ lang: "text", title: shot.alt }), shot };
+}
+
+/**
  * The snippet as the chosen device actually requires it.
  *
  * A phone screen is three hundred points across and twice as tall as it is
@@ -416,7 +451,7 @@ export function forDevice(snippet: Snippet): Snippet {
    * a web page in a browser frame is the single most common thing anybody
    * wants from a tool like this.
    */
-  if (snippet.shot) {
+  if (isShotOnly(snippet)) {
     return {
       ...snippet,
       sidebar: false,
@@ -428,7 +463,9 @@ export function forDevice(snippet: Snippet): Snippet {
       lineNumbers: false,
       indentGuides: false,
       langBadge: false,
-      split: "none",
+      // Two screenshots side by side is a before and an after, and that is
+      // worth having. Only a lone one has nothing to be split from.
+      split: snippet.panes.length > 1 ? snippet.split : "none",
     };
   }
 

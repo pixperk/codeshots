@@ -14,8 +14,17 @@ export async function compose(input: Snippet): Promise<RenderInput> {
   // The device decides what chrome is even possible before anything is
   // measured, so every consumer of this input agrees about it.
   const snippet = forDevice(input);
+  /*
+   * A pane holding a picture is highlighted as a single space.
+   *
+   * Its code is not drawn, so colouring it would be work thrown away — but it
+   * still has to go through the highlighter, because the palette every other
+   * part of the picture is drawn from comes back with it, and a composition
+   * that is nothing but screenshots still has a window, chrome and a canvas
+   * that need colours.
+   */
   const results = await Promise.all(
-    snippet.panes.map((pane) => highlight(pane.code || " ", pane.lang, snippet.theme)),
+    snippet.panes.map((pane) => highlight(pane.shot ? " " : pane.code || " ", pane.lang, snippet.theme)),
   );
 
   const paneLines: PaneLines[] = snippet.panes.map((pane, i) => ({

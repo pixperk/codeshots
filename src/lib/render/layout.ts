@@ -640,14 +640,53 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
     const paneMinimapW = pane.kind === "terminal" ? 0 : minimapW;
     const paneBreadcrumbH = pane.kind === "terminal" ? 0 : breadcrumbH;
 
+    const captionH = pane.caption.trim() ? Math.round(fs * 2.2) : 0;
+
+    /*
+     * A picture pane is the size of its picture.
+     *
+     * Capped rather than taken at face value: a 5K screenshot is 5120 points
+     * of window, and the canvas, the shadow and the padding are all computed
+     * from that, so the export comes out at a size no message will carry.
+     * 1400 is wider than anything this is viewed at and still leaves the
+     * export sharp, because the image is placed, not resampled.
+     *
+     * Note what is *not* here. There is no branch further down for "the whole
+     * window is a screenshot" any more. One pane holding a picture, with the
+     * chrome stood down around it, produces exactly the numbers that branch
+     * used to produce — so the case that was special is now the ordinary case
+     * with one pane in it.
+     */
+    if (pane.shot) {
+      const scale = Math.min(1, SHOT_MAX_WIDTH / Math.max(1, pane.shot.w));
+      const shotW = Math.round(pane.shot.w * scale);
+      const shotH = Math.round(pane.shot.h * scale);
+      return {
+        shotAspect: pane.shot.w / pane.shot.h,
+        pane,
+        lines: [],
+        maxColumns: 1,
+        gutterDigits: 2,
+        gutterW: 0,
+        codeW: shotW,
+        codeH: shotH,
+        captionH,
+        // A picture has no minimap of itself and no path through a project.
+        minimapW: 0,
+        breadcrumbH: paneBreadcrumbH,
+        w: shotW,
+        h: tabBarH + paneBreadcrumbH + shotH + captionH,
+      };
+    }
+
     const codeW = Math.ceil(maxColumns * advance);
     // An editor that fills the rest of the buffer with tildes needs rows to
     // put them on, so its pane never shrinks to exactly the code.
     const minRows = editorStyle(snippet.editor).filler ? Math.max(lines.length + 4, 14) : lines.length;
     const codeH = Math.ceil(minRows * lineHeight);
-    const captionH = pane.caption.trim() ? Math.round(fs * 2.2) : 0;
 
     return {
+      shotAspect: undefined as number | undefined,
       pane,
       lines,
       maxColumns,
@@ -669,34 +708,69 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
   let areaH: number;
 
   /*
-   * A screenshot takes the place of the editor area, at its own shape.
-   *
    * Everything downstream of this point measures the same way it always did:
    * the window is a rectangle, the shell wraps the window, the canvas holds
-   * the shell. Only what is *inside* the rectangle differs, which is why the
-   * rest of this file needed no change at all.
-   *
-   * It is capped rather than taken at face value. A 5K screenshot is 5120
-   * points of window, and the canvas, the shadow and the padding are all
-   * computed from that, so the export comes out at a size no message will
-   * carry. 1400 is wider than anything this is viewed at and still leaves the
-   * export sharp, because the image is placed, not resampled.
+   * the shell. Only what is *inside* the rectangle differs, which is why a
+   * picture needed no change here at all.
    */
-  const shot = snippet.shot;
-  const shotScale = shot ? Math.min(1, SHOT_MAX_WIDTH / Math.max(1, shot.w)) : 1;
+  /*
+   * A picture beside code is sized to the code, not the other way round.
+   *
+   * Left alone, a pane takes its natural size, and a screenshot's natural size
+   * is the screenshot: put a 1400-point one next to a 600-point code pane and
+   * the window is 2800 points across, so the preview scales everything down to
+   * fit and the code comes out half the size it was a moment ago. Nothing is
+   * wrong with the code; it is being shown at a third of the room because the
+   * picture took the rest.
+   *
+   * An editor with an image file open does not do that. The image fits the
+   * pane it is in. So a picture pane beside code takes the code's height and
+   * whatever width its proportions then ask for, and the code keeps the size
+   * it had on its own.
+   */
+  const codeSide = natural.filter((g) => !g.pane.shot);
+  const shotSide = natural.filter((g) => g.pane.shot);
+  const mixed = codeSide.length > 0 && shotSide.length > 0;
 
-  if (shot) {
-    areaW = Math.round(shot.w * shotScale);
-    areaH = Math.round(shot.h * shotScale);
-  } else if (split === "row") {
-    // Equal columns, as a real split editor gives you. Comparing a before
-    // with an after is the whole point of this layout, and two panels of
-    // different widths make the comparison harder than it needs to be.
-    const widest = Math.max(...natural.map((g) => g.w));
-    natural.forEach((g) => {
-      g.w = widest;
-    });
-    areaW = widest * natural.length + dividerW * (natural.length - 1);
+  if (mixed) {
+    for (const g of shotSide) {
+      const chrome = tabBarH + g.breadcrumbH + g.captionH;
+      const aspect = g.w / Math.max(1, g.h - chrome);
+      if (split === "column") {
+        // Stacked: the picture matches the code's width instead.
+        const w = Math.max(...codeSide.map((c) => c.w));
+        g.w = w;
+        g.h = Math.round(w / aspect) + chrome;
+      } else {
+        const h = Math.max(...codeSide.map((c) => c.h));
+        g.w = Math.round(Math.max(1, h - chrome) * aspect);
+        g.h = h;
+      }
+      g.codeW = g.w;
+      g.codeH = g.h - chrome;
+    }
+  }
+
+  if (split === "row") {
+    /*
+     * Equal columns, as a real split editor gives you. Comparing a before
+     * with an after is the whole point of this layout, and two panels of
+     * different widths make the comparison harder than it needs to be.
+     *
+     * Not when one of them is a picture, though: there the two panes are not
+     * two versions of one thing, and widening the code pane to match a
+     * letterboxed screenshot only pads the code with empty window and shrinks
+     * everything to fit the result.
+     */
+    const widest = mixed ? 0 : Math.max(...natural.map((g) => g.w));
+    if (!mixed) {
+      natural.forEach((g) => {
+        g.w = widest;
+      });
+    }
+    areaW =
+      (mixed ? natural.reduce((n, g) => n + g.w, 0) : widest * natural.length) +
+      dividerW * (natural.length - 1);
     areaH = Math.max(...natural.map((g) => g.h));
   } else if (split === "column") {
     areaW = Math.max(...natural.map((g) => g.w));
@@ -764,6 +838,29 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
    */
   const centreY = 0;
 
+  /*
+   * A picture's width, settled against the height it will actually get.
+   *
+   * The first pass sized each picture against the code's own height, which is
+   * the right idea and the wrong number: the area grows afterwards, for a
+   * sidebar taller than the code, for a device screen, for the chrome's own
+   * minimum. The pane then ends up taller than the width was computed for, and
+   * `slice` crops the picture to fit — hard. Reported as a photo turning into
+   * a narrow slice of itself the moment the file explorer was switched on, and
+   * that is exactly what it was.
+   *
+   * Done again here, against the final height, so the pane really is the
+   * picture's shape and there is nothing left for `slice` to cut.
+   */
+  const innerH = safe ? areaH - safeTop - safeBottom : areaH;
+  if (mixed && split === "row") {
+    for (const g of natural) {
+      if (!g.shotAspect) continue;
+      g.w = Math.max(1, Math.round((innerH - tabBarH - g.breadcrumbH - g.captionH) * g.shotAspect));
+    }
+    areaW = Math.max(areaW, natural.reduce((n, g) => n + g.w, 0) + dividerW * (natural.length - 1));
+  }
+
   // The inset moves the whole editor box, not just the code inside it. Moving
   // only the code left the tab strip at the very top of the display, directly
   // underneath the cut-out, with the pill sitting over two of the tabs.
@@ -779,25 +876,58 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
   let cursorX = editorArea.x;
   let cursorY = editorArea.y;
 
-  // Share any room the device added, so the panes still divide the screen
-  // evenly rather than leaving a gap down one side.
-  const columnW =
-    split === "row" ? (areaW - dividerW * (natural.length - 1)) / natural.length : areaW;
+  /*
+   * Share any room the device added, so the panes still divide the screen
+   * rather than leaving a gap down one side.
+   *
+   * Evenly when the panes are alike, and in proportion when they are not: a
+   * picture sized to sit beside code should stay that size when a monitor
+   * makes the screen wider, and giving it an equal half of the extra would
+   * grow it back into the thing it was stopped from being.
+   */
+  const roomW = areaW - dividerW * (natural.length - 1);
+  /*
+   * A picture gets exactly the width its proportions ask for, and the code
+   * divides whatever is left.
+   *
+   * Sharing the spare room evenly, or in proportion, would put some of it back
+   * into the picture — and every point of width a picture is given beyond its
+   * own shape is a point `slice` has to cut off the top and bottom of it. The
+   * code pane has no such opinion: it is happy wider.
+   */
+  const shotW = natural.reduce((n, g) => n + (g.shotAspect ? g.w : 0), 0);
+  const codeW = natural.reduce((n, g) => n + (g.shotAspect ? 0 : g.w), 0);
+  const spare = Math.max(0, roomW - shotW);
+  const columnOf = (g: (typeof natural)[number]) => {
+    if (split !== "row") return areaW;
+    if (!mixed) return roomW / natural.length;
+    if (g.shotAspect) return Math.min(g.w, roomW);
+    return codeW > 0 ? (g.w / codeW) * spare : spare;
+  };
+  /*
+   * The height panes actually divide is the editor area's, not the whole
+   * area's.
+   *
+   * They differ by a handset's safe area, and only there. It never showed
+   * while a pane held code, because code is drawn from its top edge down and
+   * stops; it showed the moment a pane held a picture, which fills its box, so
+   * the picture ran under the home indicator. The editor box is the box.
+   */
   const extraH =
     split === "column"
-      ? (areaH - dividerW * (natural.length - 1) - natural.reduce((n, g) => n + g.h, 0)) /
+      ? (editorArea.h - dividerW * (natural.length - 1) - natural.reduce((n, g) => n + g.h, 0)) /
         natural.length
       : 0;
 
-  // A shot owns the whole area, so there are no panes to place inside it.
-  for (const g of shot ? [] : natural) {
+  for (const g of natural) {
     const rowH = g.h + Math.max(0, extraH);
+    const columnW = columnOf(g);
     const box: Box =
       split === "row"
-        ? { x: cursorX, y: editorArea.y, w: columnW, h: areaH }
+        ? { x: cursorX, y: editorArea.y, w: columnW, h: editorArea.h }
         : split === "column"
           ? { x: editorArea.x, y: cursorY, w: areaW, h: rowH }
-          : { x: editorArea.x, y: editorArea.y, w: areaW, h: areaH };
+          : { x: editorArea.x, y: editorArea.y, w: editorArea.w, h: editorArea.h };
 
     groups.push({
       pane: g.pane,
@@ -816,7 +946,7 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
       maxColumns: g.maxColumns,
     });
 
-    if (split === "row") cursorX += columnW + dividerW;
+    if (split === "row") cursorX += columnOf(g) + dividerW;
     if (split === "column") cursorY += rowH + dividerW;
   }
 

@@ -17,10 +17,19 @@ import {
   TILTS,
 } from "@/lib/frames";
 import { toolNameFor } from "@/lib/format";
-import { fileMark } from "@/lib/icons";
+import { IMAGE_MARK, fileMark } from "@/lib/icons";
 import { DEFAULT_LANG, TERMINAL_SHELLS, allLanguages } from "@/lib/languages";
 import { EDITOR_STYLES, editorStyle } from "@/lib/editors";
-import { DEFAULT_SNIPPET, PRESETS, type Pane, type Snippet, forLanguage, newPane } from "@/lib/snippet";
+import {
+  DEFAULT_SNIPPET,
+  PRESETS,
+  type Pane,
+  type Snippet,
+  forLanguage,
+  hasShot,
+  isShotOnly,
+  newPane,
+} from "@/lib/snippet";
 import {
   THEMES,
   THEME_GROUPS,
@@ -52,6 +61,10 @@ export type RailProps = {
   updatePane: (paneId: string, patch: Partial<Pane>) => void;
   addPane: () => string | null;
   removePane: (paneId: string) => void;
+  /** Opens the file picker and adds whatever comes back as a pane. */
+  onAddShot: () => void;
+  /** Opens the image editor on whichever pane holds a picture. */
+  onEditShot: () => void;
   activePaneId: string;
   setActivePaneId: (id: string) => void;
   customThemes: CustomTheme[];
@@ -105,7 +118,7 @@ export function Rail(props: RailProps) {
    *
    * They come back the moment the screenshot does.
    */
-  const shot = Boolean(props.snippet.shot);
+  const shot = isShotOnly(props.snippet);
   const tabs = shot ? TABS.filter((t) => CANVAS_TABS.has(t.id)) : TABS;
 
   // Clicking "Type", then pasting a screenshot, would otherwise leave the rail
@@ -165,7 +178,6 @@ export function Rail(props: RailProps) {
   );
 }
 
-
 /**
  * Keep a group of swatches pointed at whatever is actually selected.
  *
@@ -205,7 +217,6 @@ function themeGroupOf(id: string): (typeof THEME_GROUPS)[number] {
   return (found?.group as (typeof THEME_GROUPS)[number]) ?? "Essential";
 }
 
-
 // ---------------------------------------------------------------------------
 // Presets
 // ---------------------------------------------------------------------------
@@ -230,17 +241,23 @@ function PresetsPanel({ snippet, update, updatePane }: RailProps) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const schedule =
-      typeof requestIdleCallback === "function" ? requestIdleCallback : (cb: () => void) => setTimeout(cb, 120);
+      typeof requestIdleCallback === "function"
+        ? requestIdleCallback
+        : (cb: () => void) => setTimeout(cb, 120);
     const handle = schedule(() => setReady(true));
     return () => {
-      if (typeof cancelIdleCallback === "function" && typeof handle === "number") cancelIdleCallback(handle);
+      if (
+        typeof cancelIdleCallback === "function" &&
+        typeof handle === "number"
+      )
+        cancelIdleCallback(handle);
     };
   }, []);
 
   return (
     <Section title="Presets">
       <p className="-mt-1 text-[12px] text-stage-graphite leading-snug">
-        {snippet.shot
+        {hasShot(snippet)
           ? "A complete look in one click. Your screenshot is kept; everything around it is replaced."
           : "A complete look in one click. Your code, panes and typeface are kept; everything about the picture is replaced."}
       </p>
@@ -256,8 +273,8 @@ function PresetsPanel({ snippet, update, updatePane }: RailProps) {
            * a look; the look is what the thumbnail should be showing, over the
            * subject that is really there.
            */
-          const preview: Snippet = snippet.shot
-            ? { ...DEFAULT_SNIPPET, ...preset.apply, shot: snippet.shot }
+          const preview: Snippet = hasShot(snippet)
+            ? { ...DEFAULT_SNIPPET, ...preset.apply, panes: snippet.panes }
             : {
                 ...DEFAULT_SNIPPET,
                 ...preset.apply,
@@ -302,7 +319,7 @@ function PresetsPanel({ snippet, update, updatePane }: RailProps) {
                 // Not while a screenshot is the subject. The panes are not
                 // being drawn, so changing them is an invisible edit to code
                 // somebody will find waiting for them later.
-                if (preset.pane && !snippet.shot) {
+                if (preset.pane && !hasShot(snippet)) {
                   for (const p of snippet.panes) updatePane(p.id, preset.pane);
                 }
                 setApplied(preset.id);
@@ -315,7 +332,12 @@ function PresetsPanel({ snippet, update, updatePane }: RailProps) {
             >
               <span className="flex h-[88px] items-center justify-center overflow-hidden bg-stage-raised">
                 {ready ? (
-                  <SnippetCanvas snippet={preview} scale="fit" maxScale={1} label="" />
+                  <SnippetCanvas
+                    snippet={preview}
+                    scale="fit"
+                    maxScale={1}
+                    label=""
+                  />
                 ) : null}
               </span>
               <span className="block border-stage-rule border-t px-2 py-1.5 text-[12px] text-stage-ink">
@@ -382,7 +404,7 @@ function LookPanel({ snippet, update, say }: RailProps) {
        * appears and disappears is harder to find than one that is always in
        * the same place.
        */}
-      {snippet.shot ? (
+      {hasShot(snippet) ? (
         <Section title="Screenshot">
           <Segmented
             label="On a device screen"
@@ -514,14 +536,19 @@ function LookPanel({ snippet, update, say }: RailProps) {
        * on purpose: it places the wash on the canvas and decides which edge of
        * the window catches it, so the two cannot disagree.
        */}
-      <Section title="Light" hint="A source on the canvas. The window catches the edge facing it.">
+      <Section
+        title="Light"
+        hint="A source on the canvas. The window catches the edge facing it."
+      >
         <Slider
           label="Strength"
           value={snippet.light}
           min={0}
           max={1}
           step={0.05}
-          display={snippet.light === 0 ? "Off" : `${Math.round(snippet.light * 100)}%`}
+          display={
+            snippet.light === 0 ? "Off" : `${Math.round(snippet.light * 100)}%`
+          }
           onChange={(light) => update({ light })}
         />
         {snippet.light > 0 ? (
@@ -541,7 +568,9 @@ function LookPanel({ snippet, update, say }: RailProps) {
           min={0}
           max={1}
           step={0.05}
-          display={snippet.grain === 0 ? "Off" : `${Math.round(snippet.grain * 100)}%`}
+          display={
+            snippet.grain === 0 ? "Off" : `${Math.round(snippet.grain * 100)}%`
+          }
           onChange={(grain) => update({ grain })}
         />
         <Slider
@@ -550,7 +579,11 @@ function LookPanel({ snippet, update, say }: RailProps) {
           min={0}
           max={1}
           step={0.05}
-          display={snippet.vignette === 0 ? "Off" : `${Math.round(snippet.vignette * 100)}%`}
+          display={
+            snippet.vignette === 0
+              ? "Off"
+              : `${Math.round(snippet.vignette * 100)}%`
+          }
           onChange={(vignette) => update({ vignette })}
         />
         <Segmented
@@ -588,7 +621,6 @@ function LookPanel({ snippet, update, say }: RailProps) {
           hint="A small mark in the bottom-left corner. It is how anyone who sees your picture finds out what made it."
         />
       </Section>
-
     </>
   );
 }
@@ -618,11 +650,15 @@ for (const d of DEVICES) {
 
 /** The member that stands for its family in the Device list. */
 const HEAD_OF: Record<string, string> = Object.fromEntries(
-  [...FAMILIES.values()].flatMap((members) => members.map((d) => [d.id, members[0].id])),
+  [...FAMILIES.values()].flatMap((members) =>
+    members.map((d) => [d.id, members[0].id]),
+  ),
 );
 
 /** One entry per thing you can pick: a family collapses to its first member. */
-const DEVICE_CHOICES = DEVICES.filter((d) => !d.family || HEAD_OF[d.id] === d.id);
+const DEVICE_CHOICES = DEVICES.filter(
+  (d) => !d.family || HEAD_OF[d.id] === d.id,
+);
 
 /**
  * Which list entry a device shows as selected.
@@ -638,7 +674,10 @@ const DEVICE_CHOICE: Record<string, string> = Object.fromEntries(
 );
 
 /** Devices with a body you can see, and so a finish worth choosing. */
-const HAS_FINISH = new Set<string>(["laptop", ...DEVICES.filter((d) => d.family).map((d) => d.id)]);
+const HAS_FINISH = new Set<string>([
+  "laptop",
+  ...DEVICES.filter((d) => d.family).map((d) => d.id),
+]);
 
 function StagePanel({ snippet, update }: RailProps) {
   // The other models of whatever family is selected, if it has one.
@@ -675,11 +714,19 @@ function StagePanel({ snippet, update }: RailProps) {
             <Segmented
               label="Model"
               value={snippet.device}
-              onChange={(device) => update({ device: device as Snippet["device"] })}
-              options={siblings.map((p) => ({ value: p.id, label: p.model ?? p.label }))}
+              onChange={(device) =>
+                update({ device: device as Snippet["device"] })
+              }
+              options={siblings.map((p) => ({
+                value: p.id,
+                label: p.model ?? p.label,
+              }))}
             />
             <p className="-mt-1.5 text-[12px] text-stage-graphite">
-              {[DEVICES.find((d) => d.id === snippet.device)?.modelNote, "No logos, no maker's marks."]
+              {[
+                DEVICES.find((d) => d.id === snippet.device)?.modelNote,
+                "No logos, no maker's marks.",
+              ]
                 .filter(Boolean)
                 .join(" \u00b7 ")}
             </p>
@@ -701,7 +748,9 @@ function StagePanel({ snippet, update }: RailProps) {
               value={snippet.status.time}
               placeholder="9:41"
               maxLength={12}
-              onChange={(time) => update({ status: { ...snippet.status, time } })}
+              onChange={(time) =>
+                update({ status: { ...snippet.status, time } })
+              }
             />
             <Slider
               label="Battery"
@@ -710,7 +759,9 @@ function StagePanel({ snippet, update }: RailProps) {
               max={100}
               step={5}
               display={`${snippet.status.battery}%`}
-              onChange={(battery) => update({ status: { ...snippet.status, battery } })}
+              onChange={(battery) =>
+                update({ status: { ...snippet.status, battery } })
+              }
             />
             <Slider
               label="Signal"
@@ -718,32 +769,46 @@ function StagePanel({ snippet, update }: RailProps) {
               min={0}
               max={4}
               step={1}
-              display={snippet.status.signal === 0 ? "No service" : `${snippet.status.signal} bars`}
-              onChange={(signal) => update({ status: { ...snippet.status, signal } })}
+              display={
+                snippet.status.signal === 0
+                  ? "No service"
+                  : `${snippet.status.signal} bars`
+              }
+              onChange={(signal) =>
+                update({ status: { ...snippet.status, signal } })
+              }
             />
             <Toggle
               label="Wi-Fi"
               checked={snippet.status.wifi}
-              onChange={(wifi) => update({ status: { ...snippet.status, wifi } })}
+              onChange={(wifi) =>
+                update({ status: { ...snippet.status, wifi } })
+              }
             />
             {/* Off by default: a row carrying every symbol at once is not a
                 phone anybody is holding. */}
             <Toggle
               label="Bluetooth"
               checked={snippet.status.bluetooth}
-              onChange={(bluetooth) => update({ status: { ...snippet.status, bluetooth } })}
+              onChange={(bluetooth) =>
+                update({ status: { ...snippet.status, bluetooth } })
+              }
             />
             <Toggle
               label="Playing"
               hint="The note a phone shows while something is playing."
               checked={snippet.status.music}
-              onChange={(music) => update({ status: { ...snippet.status, music } })}
+              onChange={(music) =>
+                update({ status: { ...snippet.status, music } })
+              }
             />
             <Toggle
               label="Silent"
               hint="The bell with a line through it."
               checked={snippet.status.silent}
-              onChange={(silent) => update({ status: { ...snippet.status, silent } })}
+              onChange={(silent) =>
+                update({ status: { ...snippet.status, silent } })
+              }
             />
           </>
         ) : null}
@@ -765,7 +830,11 @@ function StagePanel({ snippet, update }: RailProps) {
         {HAS_FINISH.has(snippet.device) ? (
           <>
             <Field label="Finish">
-              <div role="radiogroup" aria-label="Finish" className="flex flex-wrap gap-2">
+              <div
+                role="radiogroup"
+                aria-label="Finish"
+                className="flex flex-wrap gap-2"
+              >
                 {SHELL_ORDER.map((id) => {
                   const selected = id === snippet.shell;
                   return (
@@ -830,7 +899,11 @@ function StagePanel({ snippet, update }: RailProps) {
           min={0}
           max={0.75}
           step={0.05}
-          display={snippet.glass === 0 ? "Solid" : `${Math.round(snippet.glass * 100)}%`}
+          display={
+            snippet.glass === 0
+              ? "Solid"
+              : `${Math.round(snippet.glass * 100)}%`
+          }
           onChange={(glass) => update({ glass })}
         />
         <Slider
@@ -877,7 +950,11 @@ function EditorPanel({ snippet, update }: RailProps) {
           label="Looks like"
           value={snippet.editor}
           hint={style.note}
-          options={EDITOR_STYLES.map((e) => ({ value: e.id, label: e.label, hint: e.note }))}
+          options={EDITOR_STYLES.map((e) => ({
+            value: e.id,
+            label: e.label,
+            hint: e.note,
+          }))}
           onChange={(id) => {
             // Switching editor brings the chrome that editor is known for.
             // Picking Neovim and getting no statusline would be picking
@@ -1020,6 +1097,8 @@ function PanesPanel({
   updatePane,
   addPane,
   removePane,
+  onAddShot,
+  onEditShot,
   activePaneId,
   setActivePaneId,
 }: RailProps) {
@@ -1064,11 +1143,16 @@ function PanesPanel({
                   onClick={() => setActivePaneId(pane.id)}
                   className="min-w-0 flex-1 cursor-pointer text-left"
                 >
-                  <span className="block truncate font-mono text-[12px] text-stage-ink">
-                    {pane.title || `Pane ${i + 1}`}
+                  <span className="flex items-center gap-1.5 truncate font-mono text-[12px] text-stage-ink">
+                    {pane.shot ? <Mark image /> : null}
+                    <span className="truncate">{pane.title || `Pane ${i + 1}`}</span>
                   </span>
+                  {/* What the pane holds, in its own terms. A picture pane
+                      carries a language because every pane does, and reading
+                      "plain text" under a screenshot describes nothing
+                      anybody put there. */}
                   <span className="block text-[11px] text-stage-graphite">
-                    {pane.lang}
+                    {pane.shot ? "image" : pane.lang}
                   </span>
                 </button>
                 {snippet.panes.length > 1 ? (
@@ -1106,18 +1190,33 @@ function PanesPanel({
         </div>
 
         {snippet.panes.length < 4 ? (
-          <button
-            type="button"
-            onClick={() => {
-              // Point the panel at the pane that was just made: it is the one
-              // about to be edited.
-              const made = addPane();
-              if (made) setActivePaneId(made);
-            }}
-            className="w-full cursor-pointer rounded-md border border-stage-rule border-dashed px-3 py-2 text-[13px] text-stage-ink transition-colors hover:border-stage-ink/50 hover:bg-stage-raised"
-          >
-            Add a pane
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                // Point the panel at the pane that was just made: it is the
+                // one about to be edited.
+                const made = addPane();
+                if (made) setActivePaneId(made);
+              }}
+              className="flex-1 cursor-pointer rounded-md border border-stage-rule border-dashed px-3 py-2 text-[13px] text-stage-ink transition-colors hover:border-stage-ink/50 hover:bg-stage-raised"
+            >
+              Add a pane
+            </button>
+            {/*
+             * A picture is a pane, so adding one is the same gesture as
+             * adding code. That is the whole of what mixing them costs: the
+             * split layout already knew how to put two panes side by side and
+             * never asked what was in them.
+             */}
+            <button
+              type="button"
+              onClick={onAddShot}
+              className="flex-1 cursor-pointer rounded-md border border-stage-rule border-dashed px-3 py-2 text-[13px] text-stage-ink transition-colors hover:border-stage-ink/50 hover:bg-stage-raised"
+            >
+              Add a screenshot
+            </button>
+          </div>
         ) : (
           <p className="text-[12px] text-stage-graphite">
             Four panes is the limit. Past that nothing is readable at feed size.
@@ -1132,83 +1231,129 @@ function PanesPanel({
           snippet.panes.length > 1 ? `Editing ${active.title}` : "This pane"
         }
       >
+        {/*
+         * A picture pane is not a file, so none of what follows applies to it:
+         * it has no kind to switch, no grammar to pick, no shell, and no
+         * column to wrap at. What it does have is a tab label, a caption and
+         * the image editor, which is where everything about the picture
+         * itself lives.
+         */}
+        {active.shot ? (
+          <>
+            <p className="text-[12.5px] text-stage-graphite">
+              A screenshot,{" "}
+              <span className="tabular-nums">
+                {active.shot.w} × {active.shot.h}
+              </span>
+              . Crop, stretch and turn it in the image editor.
+            </p>
+            <button
+              type="button"
+              onClick={onEditShot}
+              className="w-full cursor-pointer rounded-md border border-stage-rule px-3 py-2 text-[13px] text-stage-ink transition-colors hover:border-stage-ink/50 hover:bg-stage-raised"
+            >
+              Edit image
+            </button>
+          </>
+        ) : null}
+
         {/* What this pane is, before what is in it.
             A terminal was only reachable by picking the Terminal preset, which
             meant the one pane kind that is not an editor could not be chosen
             without throwing away your whole look to get it. */}
-        <Segmented
-          label="Pane"
-          value={active.kind}
-          onChange={(kind) => {
-            if (kind === active.kind) return;
-            updatePane(
-              active.id,
-              kind === "terminal"
-                ? { kind, ...shellPatch(TERMINAL_SHELLS[0]) }
-                : /*
-                   * Back to a file.
-                   *
-                   * The name goes with it, because "zsh" is not a filename and
-                   * leaving it there is how a shell session's name ends up on
-                   * somebody's TypeScript. So does the grammar: the language
-                   * on a terminal pane was chosen by the shell picker, not by
-                   * anybody, and carrying `powershell` into a code pane means
-                   * the next thing pasted is highlighted as PowerShell for no
-                   * reason either of us could explain.
-                   */
-                  {
-                    kind,
-                    ...forLanguage(
-                      { ...active, title: "" },
-                      TERMINAL_SHELLS.some((x) => x.lang === active.lang) ? DEFAULT_LANG : active.lang,
-                    ),
-                  },
-            );
-          }}
-          options={[
-            { value: "code", label: "Code" },
-            { value: "terminal", label: "Terminal" },
-          ]}
-        />
+        {active.shot ? null : (
+          <>
+            <Segmented
+              label="Pane"
+              value={active.kind}
+              onChange={(kind) => {
+                if (kind === active.kind) return;
+                updatePane(
+                  active.id,
+                  kind === "terminal"
+                    ? { kind, ...shellPatch(TERMINAL_SHELLS[0]) }
+                    : /*
+                       * Back to a file.
+                       *
+                       * The name goes with it, because "zsh" is not a filename and
+                       * leaving it there is how a shell session's name ends up on
+                       * somebody's TypeScript. So does the grammar: the language
+                       * on a terminal pane was chosen by the shell picker, not by
+                       * anybody, and carrying `powershell` into a code pane means
+                       * the next thing pasted is highlighted as PowerShell for no
+                       * reason either of us could explain.
+                       */
+                      {
+                        kind,
+                        ...forLanguage(
+                          { ...active, title: "" },
+                          TERMINAL_SHELLS.some((x) => x.lang === active.lang)
+                            ? DEFAULT_LANG
+                            : active.lang,
+                        ),
+                      },
+                );
+              }}
+              options={[
+                { value: "code", label: "Code" },
+                { value: "terminal", label: "Terminal" },
+              ]}
+            />
 
-        {active.kind === "terminal" ? (
-          <Listbox
-            label="Shell"
-            value={TERMINAL_SHELLS.find((x) => active.title.toLowerCase().includes(x.id))?.id ?? "zsh"}
-            hint={TERMINAL_SHELLS.find((x) => active.title.toLowerCase().includes(x.id))?.note}
-            options={TERMINAL_SHELLS.map((x) => ({ value: x.id, label: x.label, hint: x.note }))}
-            onChange={(id) => {
-              const shell = TERMINAL_SHELLS.find((x) => x.id === id);
-              if (shell) updatePane(active.id, shellPatch(shell));
-            }}
-          />
-        ) : (
-          <Listbox
-            // 242 of them. Walking that with arrow keys is not a design.
-            searchable
-            label="Language"
-            value={active.lang}
-            hint={
-            toolNameFor(active.lang)
-              ? `Format runs ${toolNameFor(active.lang)}.`
-              : "No formatter parses this, so the code stays exactly as pasted."
-            }
-            options={[
-            ...featured.map((l) => ({
-              value: l.id,
-              label: l.label,
-              group: "Common",
-              adornment: <Mark lang={l.id} />,
-            })),
-            ...rest.map((l) => ({
-              value: l.id,
-              label: l.label,
-              group: `Everything else (${rest.length})`,
-              adornment: <Mark lang={l.id} />,
-            })),
-            ]}
-            onChange={(lang) => updatePane(active.id, forLanguage(active, lang))}
-          />
+            {active.kind === "terminal" ? (
+              <Listbox
+                label="Shell"
+                value={
+                  TERMINAL_SHELLS.find((x) =>
+                    active.title.toLowerCase().includes(x.id),
+                  )?.id ?? "zsh"
+                }
+                hint={
+                  TERMINAL_SHELLS.find((x) =>
+                    active.title.toLowerCase().includes(x.id),
+                  )?.note
+                }
+                options={TERMINAL_SHELLS.map((x) => ({
+                  value: x.id,
+                  label: x.label,
+                  hint: x.note,
+                }))}
+                onChange={(id) => {
+                  const shell = TERMINAL_SHELLS.find((x) => x.id === id);
+                  if (shell) updatePane(active.id, shellPatch(shell));
+                }}
+              />
+            ) : (
+              <Listbox
+                // 242 of them. Walking that with arrow keys is not a design.
+                searchable
+                label="Language"
+                value={active.lang}
+                hint={
+                  toolNameFor(active.lang)
+                    ? `Format runs ${toolNameFor(active.lang)}.`
+                    : "No formatter parses this, so the code stays exactly as pasted."
+                }
+                options={[
+                  ...featured.map((l) => ({
+                    value: l.id,
+                    label: l.label,
+                    group: "Common",
+                    adornment: <Mark lang={l.id} />,
+                  })),
+                  ...rest.map((l) => ({
+                    value: l.id,
+                    label: l.label,
+                    group: `Everything else (${rest.length})`,
+                    adornment: <Mark lang={l.id} />,
+                  })),
+                ]}
+                onChange={(lang) =>
+                  updatePane(active.id, forLanguage(active, lang))
+                }
+              />
+            )}
+          </>
         )}
 
         <TextInput
@@ -1225,7 +1370,9 @@ function PanesPanel({
           placeholder="client.ts, index.ts"
           mono
           maxLength={200}
-          onChange={(tabs) => updatePane(active.id, { ghostTabs: tabs.slice(0, 6) })}
+          onChange={(tabs) =>
+            updatePane(active.id, { ghostTabs: tabs.slice(0, 6) })
+          }
         />
         <TextInput
           label="Caption"
@@ -1460,7 +1607,9 @@ function TypePanel({
             value: f.id,
             label: f.label,
             hint: f.ligatures ? "Ligatures" : undefined,
-            labelStyle: { fontFamily: `"${f.family}", ui-monospace, monospace` },
+            labelStyle: {
+              fontFamily: `"${f.family}", ui-monospace, monospace`,
+            },
           }))}
           onChange={(f) => update({ font: f })}
         />
@@ -1528,17 +1677,26 @@ function TypePanel({
  * same information.
  */
 function bearing(deg: number): string {
-  const names = ["Top", "Top right", "Right", "Bottom right", "Bottom", "Bottom left", "Left", "Top left"];
-  return names[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+  const names = [
+    "Top",
+    "Top right",
+    "Right",
+    "Bottom right",
+    "Bottom",
+    "Bottom left",
+    "Left",
+    "Top left",
+  ];
+  return names[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 }
 
 function Divider() {
   return <div className="mx-4 border-stage-rule border-t" />;
 }
 
-/** A language's real mark, at list size. */
-function Mark({ lang }: { lang: string }) {
-  const mark = fileMark(lang);
+/** A language's real mark, at list size. A picture gets the picture mark. */
+function Mark({ lang, image = false }: { lang?: string; image?: boolean }) {
+  const mark = image ? IMAGE_MARK : fileMark(lang ?? "text");
   if (mark.kind === "letters") {
     return (
       <span
@@ -1553,7 +1711,12 @@ function Mark({ lang }: { lang: string }) {
   return (
     <svg viewBox={mark.icon.viewBox} className="size-4 shrink-0" aria-hidden>
       {mark.icon.paths.map((p, i) => (
-        <path key={i} d={p.d} fill={p.fill ?? mark.icon.color} opacity={p.opacity} />
+        <path
+          key={i}
+          d={p.d}
+          fill={p.fill ?? mark.icon.color}
+          opacity={p.opacity}
+        />
       ))}
     </svg>
   );
@@ -1562,16 +1725,29 @@ function Mark({ lang }: { lang: string }) {
 /** A theme's surface and accent, so the list is a list of looks. */
 function ThemeDot({ id, dark }: { id: string; dark: boolean }) {
   const meta = themeMeta(id);
-  const [bg, fg, keyword, string] = meta?.swatch ?? (dark ? ["#1b1b1f", "#d6d6da", "#8aa9ff", "#89d185"] : ["#ffffff", "#24292e", "#1976d2", "#22863a"]);
+  const [bg, fg, keyword, string] =
+    meta?.swatch ??
+    (dark
+      ? ["#1b1b1f", "#d6d6da", "#8aa9ff", "#89d185"]
+      : ["#ffffff", "#24292e", "#1976d2", "#22863a"]);
   return (
     <span
       aria-hidden
       className="flex size-4 shrink-0 flex-col justify-center gap-[1.5px] overflow-hidden rounded-[4px] px-[3px] ring-1 ring-black/25"
       style={{ background: bg }}
     >
-      <span className="h-[1.5px] w-full rounded-full" style={{ background: keyword }} />
-      <span className="h-[1.5px] w-[70%] rounded-full" style={{ background: fg, opacity: 0.75 }} />
-      <span className="h-[1.5px] w-[45%] rounded-full" style={{ background: string }} />
+      <span
+        className="h-[1.5px] w-full rounded-full"
+        style={{ background: keyword }}
+      />
+      <span
+        className="h-[1.5px] w-[70%] rounded-full"
+        style={{ background: fg, opacity: 0.75 }}
+      />
+      <span
+        className="h-[1.5px] w-[45%] rounded-full"
+        style={{ background: string }}
+      />
     </span>
   );
 }

@@ -17,7 +17,7 @@ import { extname, join } from "node:path";
 import { chromium } from "playwright";
 import { compose } from "../src/lib/render/compose";
 import { renderSvg } from "../src/lib/render/svg";
-import { DEFAULT_SNIPPET, type Snippet, newPane } from "../src/lib/snippet";
+import { DEFAULT_SNIPPET, type Snippet, newPane , shotPane } from "../src/lib/snippet";
 
 const OUT = "docs";
 
@@ -246,7 +246,7 @@ for (const shot of SHOTS) {
     device: "browser",
     url: "codeshots.app/studio",
     reflection: 0.25,
-    shot,
+    panes: [shotPane(shot)],
   };
   const { svg, width, height } = await renderSvg(await compose(snippet), { embedFonts: false });
   await writeFile(`${OUT}/screenshot.svg`, svg);

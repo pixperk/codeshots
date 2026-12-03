@@ -10,12 +10,12 @@ import {
   standFor,
   tiltTransform,
 } from "../frames";
-import { ACTIVITY_ICONS, CHEVRON, STATUS_ICONS, type FileMark, iconFor } from "../icons";
+import { ACTIVITY_ICONS, CHEVRON, IMAGE_MARK, STATUS_ICONS, type FileMark, iconFor } from "../icons";
 import { indentStyleOf, languageLabel, promptFor } from "../languages";
 import type { ChromePalette } from "../themes";
 import { glassify, luminance, mix } from "../themes";
 import { type StatusContext, editorStyle, modeSegments } from "../editors";
-import type { LineMark, Pane, Snippet } from "../snippet";
+import { type LineMark, type Pane, type Snippet, isShotOnly } from "../snippet";
 import {
   type GroupBox,
   type Metrics,
@@ -316,7 +316,7 @@ function titleBar(snippet: Snippet, m: Metrics, p: ChromePalette): string {
    * title is theirs to set, and empty until they do.
    */
   // Zed names the project and the branch it is on, not the open file.
-  const label = snippet.shot
+  const label = isShotOnly(snippet)
     ? snippet.title.trim()
     : snippet.title.trim() ||
     (style.titleBar === "project"
@@ -330,11 +330,17 @@ function titleBar(snippet: Snippet, m: Metrics, p: ChromePalette): string {
   // notch; here the title simply steps left of it.
   if (label) {
     const notched = snippet.device === "laptop";
-    out.push(
-      notched
-        ? uiText(m.windowW * 0.27, cy + fs * 0.33, label, fs * 0.86, p.titleBarFg, ' text-anchor="middle" opacity="0.85"')
-        : uiText(m.windowW / 2, cy + fs * 0.33, label, fs * 0.86, p.titleBarFg, ' text-anchor="middle" opacity="0.9"'),
-    );
+    // Centred, so it grows both ways: half the window is the most it can take
+    // before it reaches the traffic lights on one side and the edge on the
+    // other.
+    const shown = fitText(label, fs * 0.86, m.windowW * (notched ? 0.44 : 0.6));
+    if (shown) {
+      out.push(
+        notched
+          ? uiText(m.windowW * 0.27, cy + fs * 0.33, shown, fs * 0.86, p.titleBarFg, ' text-anchor="middle" opacity="0.85"')
+          : uiText(m.windowW / 2, cy + fs * 0.33, shown, fs * 0.86, p.titleBarFg, ' text-anchor="middle" opacity="0.9"'),
+      );
+    }
   }
 
   return out.join("");
@@ -546,9 +552,11 @@ function explorer(snippet: Snippet, m: Metrics, p: ChromePalette): string {
   }
 
   // --- Files ----------------------------------------------------------------
-  const files: Array<{ name: string; lang: string; active: boolean }> = [];
+  const files: Array<{ name: string; lang: string; active: boolean; shot?: boolean }> = [];
   for (const pane of snippet.panes) {
-    files.push({ name: pane.title, lang: pane.lang, active: true });
+    files.push({ name: pane.title, lang: pane.lang, active: true, shot: Boolean(pane.shot) });
+    // The ghost tabs are other files in the project, not other views of this
+    // pane, so they keep their language's mark whatever this pane holds.
     for (const t of pane.ghostTabs) files.push({ name: t, lang: pane.lang, active: false });
   }
 
@@ -565,11 +573,18 @@ function explorer(snippet: Snippet, m: Metrics, p: ChromePalette): string {
     let tx = indent;
     if (style.treeIcons) {
       const ms = fs * 1.05;
-      out.push(markGlyph(iconFor(f.name, f.lang), tx, ry + (rowH - ms) / 2, ms, !f.active));
+      out.push(markGlyph(f.shot ? IMAGE_MARK : iconFor(f.name, f.lang), tx, ry + (rowH - ms) / 2, ms, !f.active));
       tx += ms + fs * 0.55;
     }
     out.push(
-      uiText(tx, ry + rowH / 2 + fs * 0.3, f.name, fs * 0.8, p.sideBarFg, f.active ? ' opacity="1"' : ' opacity="0.72"'),
+      uiText(
+        tx,
+        ry + rowH / 2 + fs * 0.3,
+        fitText(f.name, fs * 0.8, x + m.sidebarW - tx - fs * 0.8),
+        fs * 0.8,
+        p.sideBarFg,
+        f.active ? ' opacity="1"' : ' opacity="0.72"',
+      ),
     );
     ry += rowH;
   }
@@ -614,7 +629,7 @@ function navBar(snippet: Snippet, m: Metrics, p: ChromePalette): string {
   crumbs.forEach((c, i) => {
     if (i === crumbs.length - 1 && pane) {
       const ms = fs * 0.95;
-      out.push(markGlyph(iconFor(pane.title, pane.lang), x, cy - ms * 0.78, ms));
+      out.push(markGlyph(pane.shot ? IMAGE_MARK : iconFor(pane.title, pane.lang), x, cy - ms * 0.78, ms));
       x += ms + fs * 0.4;
     }
     out.push(uiText(x, cy, c, fs * 0.76, p.titleBarFg, ' opacity="0.85"'));
@@ -676,10 +691,23 @@ function tabStrip(group: GroupBox, snippet: Snippet, p: ChromePalette): string {
   const slant = h * style.tabSlant;
   const accent = p.tabTopAccent ?? p.accent;
 
+  /*
+   * No tab may take more than half the pane.
+   *
+   * A tab is as wide as its name, which is right until the name is a sentence:
+   * a screenshot called "3 sunset star ferry" made a tab wider than the pane
+   * holding it, so the tab ran off the end and every tab after it was dropped
+   * for want of room. Half a pane is enough to read a name by and leaves the
+   * others somewhere to be.
+   */
+  const maxTabW = box.w * 0.5;
+
   let tx = box.x;
   for (const tab of tabs) {
     const iconW = showIcons || isTerminal ? ms + fs * 0.6 : 0;
-    const w = Math.ceil(iconW + tab.name.length * fs * 0.54 + fs * (showClose ? 2.6 : 1.9));
+    const chromeW = iconW + fs * (showClose ? 2.6 : 1.9);
+    const name = fitText(tab.name, fs * 0.82, Math.max(0, maxTabW - chromeW));
+    const w = Math.ceil(chromeW + name.length * fs * 0.54);
     if (tx + w > box.x + box.w) break;
 
     // The tab's own shape. Sublime leans its sides; JetBrains rounds the top;
@@ -732,16 +760,20 @@ function tabStrip(group: GroupBox, snippet: Snippet, p: ChromePalette): string {
         ),
       );
     } else if (showIcons) {
-      out.push(markGlyph(iconFor(tab.name, group.pane.lang), tx + fs * 0.85, box.y + (h - ms) / 2, ms, !tab.active));
+      out.push(
+        markGlyph(
+          // Only the pane's own tab is the picture; the ghost tabs beside it
+          // are other files, and they are not.
+          group.pane.shot && tab.active ? IMAGE_MARK : iconFor(tab.name, group.pane.lang),
+          tx + fs * 0.85,
+          box.y + (h - ms) / 2,
+          ms,
+          !tab.active,
+        ),
+      );
     }
     out.push(
-      uiText(
-        labelX,
-        box.y + h / 2 + fs * 0.31,
-        tab.name,
-        fs * 0.82,
-        tab.active ? p.tabActiveFg : p.tabInactiveFg,
-      ),
+      uiText(labelX, box.y + h / 2 + fs * 0.31, name, fs * 0.82, tab.active ? p.tabActiveFg : p.tabInactiveFg),
     );
 
     // A cross on the active tab, a dot on the rest: an editor's way of saying
@@ -806,7 +838,9 @@ function breadcrumb(group: GroupBox, snippet: Snippet, p: ChromePalette): string
 
   if (style.crumbSeparator === "slash") {
     // Zed writes the whole path as one line of text, not as chips.
-    out.push(uiText(x, cy, crumbs.join("/"), fs * 0.74, p.statusFg, ' opacity="0.65"'));
+    out.push(
+      uiText(x, cy, fitText(crumbs.join("/"), fs * 0.74, box.x + box.w - codePadX(fs) - x), fs * 0.74, p.statusFg, ' opacity="0.65"'),
+    );
     return out.join("");
   }
 
@@ -821,13 +855,19 @@ function breadcrumb(group: GroupBox, snippet: Snippet, p: ChromePalette): string
   if (style.header === "jumpbar") {
     // Xcode's jump bar leads with the file's own icon.
     const ms = fs * 1.05;
-    out.push(markGlyph(iconFor(group.pane.title, group.pane.lang), x, cy - ms * 0.78, ms));
+    out.push(markGlyph(group.pane.shot ? IMAGE_MARK : iconFor(group.pane.title, group.pane.lang), x, cy - ms * 0.78, ms));
     x += ms + fs * 0.45;
   }
 
+  const edge = box.x + box.w - codePadX(fs);
   crumbs.forEach((c, i) => {
-    out.push(uiText(x, cy, c, fs * 0.74, p.statusFg, i === crumbs.length - 1 ? ' opacity="0.95"' : ' opacity="0.72"'));
-    x += c.length * fs * 0.44 + fs * 0.5;
+    // Cut to whatever is left of the pane. A long last crumb used to run
+    // straight out of the window, where the window's own rounded clip took it
+    // off mid-word.
+    const shown = fitText(c, fs * 0.74, edge - x);
+    if (!shown) return;
+    out.push(uiText(x, cy, shown, fs * 0.74, p.statusFg, i === crumbs.length - 1 ? ' opacity="0.95"' : ' opacity="0.72"'));
+    x += shown.length * fs * 0.44 + fs * 0.5;
     if (i < crumbs.length - 1) {
       out.push(glyph(CHEVRON, x, cy - fs * 0.56, fs * 0.72, p.statusFg, 0.45, 2.6));
       x += fs * 0.85;
@@ -853,6 +893,33 @@ function codeBody(group: GroupBox, snippet: Snippet, m: Metrics, p: ChromePalett
   out.push(
     `<rect x="${n(box.x)}" y="${n(bodyTop)}" width="${n(box.w)}" height="${n(bodyH)}" fill="${p.editorBg}"/>`,
   );
+
+  /*
+   * A picture, where this pane's code would be.
+   *
+   * Fitted or filled, never stretched. With no device the pane was measured
+   * from the image's own proportions a moment ago, so the two are the same
+   * thing. With one they are not: a phone screen is 19.5:9 and a monitor is
+   * 16:9 whatever is put on them, so `screenFor` grows the screen to that
+   * shape and anything told to fill it would be distorted to match. A wide
+   * screenshot on a phone came out stretched tall; a tall one on a monitor
+   * came out squashed.
+   *
+   * So `shotFit` chooses between covering the pane and losing the overflowing
+   * edges, or showing all of it with the pane visible around it. What it never
+   * does is squash: a distorted screenshot is wrong in a way the person
+   * looking at it cannot see, where a cropped or a letterboxed one is obvious
+   * and fixable in a click.
+   */
+  if (group.pane.shot) {
+    out.push(
+      `<image href="${esc(group.pane.shot.src)}" x="${n(box.x)}" y="${n(bodyTop)}" width="${n(box.w)}" height="${n(
+        bodyH,
+      )}" preserveAspectRatio="xMidYMid ${snippet.shotFit === "fit" ? "meet" : "slice"}"/>`,
+    );
+    if (group.captionH) out.push(caption(group, snippet, p));
+    return out.join("");
+  }
 
   /*
    * The cursorline, and the block cursor sitting on it.
@@ -2214,21 +2281,7 @@ export async function renderSvg(input: RenderInput, options: SvgOptions = { embe
    * person looking at it cannot see, where a cropped or a letterboxed one is
    * obvious and fixable in a click.
    */
-  const windowInner = snippet.shot
-    ? [
-        // The editor's background still fills the window, so a title bar or an
-        // address bar above the image sits on something rather than on nothing.
-        `<rect width="${n(m.windowW)}" height="${n(m.windowH)}" fill="${p.editorBg}"/>`,
-        titleBar(snippet, m, p),
-        browserBar(snippet, m, p),
-        navBar(snippet, m, p),
-        `<image href="${esc(snippet.shot.src)}" x="${n(m.editorArea.x)}" y="${n(m.editorArea.y)}" width="${n(
-          m.editorArea.w,
-        )}" height="${n(m.editorArea.h)}" preserveAspectRatio="xMidYMid ${
-          snippet.shotFit === "fit" ? "meet" : "slice"
-        }"/>`,
-      ].join("")
-    : [
+  const windowInner = [
     `<rect width="${n(m.windowW)}" height="${n(m.windowH)}" fill="${p.editorBg}"/>`,
     titleBar(snippet, m, p),
     browserBar(snippet, m, p),
@@ -2244,7 +2297,7 @@ export async function renderSvg(input: RenderInput, options: SvgOptions = { embe
     ),
     statusBar(snippet, m, p),
     langBadge(snippet, m, p),
-      ].join("");
+  ].join("");
 
   const sheen = windowSheen(snippet, m, uid, screenRadius);
   if (sheen.defs) defs.push(sheen.defs);

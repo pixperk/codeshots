@@ -10,7 +10,7 @@ import { SHELLS, device } from "@/lib/frames";
 import { languageLabel } from "@/lib/languages";
 import { compose } from "@/lib/render/compose";
 import { copyImageToClipboard, copyText, exportSnippet, saveImage } from "@/lib/render/export";
-import { type Pane, forLanguage, panesHiddenBy } from "@/lib/snippet";
+import { type Pane, forLanguage, hasShot, isShotOnly, newPane, panesHiddenBy, shotPane } from "@/lib/snippet";
 import { embedSnippetHtml, encodeSnippet, fits, studioUrl } from "@/lib/state";
 import { imageFrom, shotFromFile, shotProblem } from "@/lib/shot";
 import { isCustomTheme } from "@/lib/themes";
@@ -281,6 +281,21 @@ export function Studio() {
    * of it. Which half of the product runs is decided by what is on the
    * clipboard, not by a mode they had to choose first.
    */
+  /**
+   * What the next file off the picker is for.
+   *
+   * A picture is a pane now, so the same picker serves three errands: start
+   * again with this one, add it beside what is there, and swap the one in this
+   * pane. A ref rather than state because nothing renders from it, and it is
+   * read inside the picker's own change handler.
+   */
+  const shotErrand = useRef<{ kind: "new" | "add" | "swap"; paneId?: string }>({ kind: "new" });
+
+  const openPicker = useCallback((errand: { kind: "new" | "add" | "swap"; paneId?: string }) => {
+    shotErrand.current = errand;
+    fileInput.current?.click();
+  }, []);
+
   const acceptShot = useCallback(
     async (file: File) => {
       setBusy("Reading");
@@ -291,10 +306,33 @@ export function Studio() {
         return;
       }
       s.leaveFirstRun();
-      update({ shot, title: "" });
+
+      const errand = shotErrand.current;
+      shotErrand.current = { kind: "new" };
+
+      if (errand.kind === "swap" && errand.paneId) {
+        updatePane(errand.paneId, { shot, title: shot.alt });
+        say("Screenshot replaced.");
+        return;
+      }
+
+      if (errand.kind === "add" && snippet.panes.length < 4) {
+        const made = shotPane(shot);
+        update({
+          panes: [...snippet.panes, made],
+          // Two panes need a direction, and side by side is the one that
+          // reads as a comparison rather than as a scroll.
+          split: snippet.split === "none" ? "row" : snippet.split,
+        });
+        setActivePaneId(made.id);
+        say("Screenshot added beside your code.");
+        return;
+      }
+
+      update({ panes: [shotPane(shot)], split: "none", title: "" });
       say("Screenshot loaded. Every canvas, shadow and frame works on it.");
     },
-    [update, say, s.leaveFirstRun],
+    [update, updatePane, say, s.leaveFirstRun, snippet.panes, snippet.split],
   );
 
   /**
@@ -312,7 +350,17 @@ export function Studio() {
    * image, and an effect that closed the editor after the fact would render
    * the editor once with nothing in it.
    */
-  const editing = wantsEditor && !!snippet.shot;
+  /**
+   * The picture being worked on: the pane you are pointed at, if it holds one,
+   * and otherwise the first that does.
+   *
+   * A composition can hold several now, so "the screenshot" is no longer a
+   * thing the studio can name on its own. Following the active pane is what
+   * makes a strip above a two-pane picture act on the half you clicked.
+   */
+  const shotTarget = activePane?.shot ? activePane : snippet.panes.find((pane) => pane.shot);
+
+  const editing = wantsEditor && !!shotTarget;
 
   useEffect(() => {
     function onWindowPaste(e: ClipboardEvent) {
@@ -577,7 +625,7 @@ export function Studio() {
     const ok = await copyText(studioUrl(snippet, origin, customTheme));
     say(
       ok
-        ? snippet.shot
+        ? hasShot(snippet)
           ? "Link copied, but not the screenshot: it never leaves this tab, and no URL could carry it. Save the image instead."
           : snippet.backgroundImage
             ? "Link copied. Your uploaded background is not included, since it never leaves this tab."
@@ -595,7 +643,7 @@ export function Studio() {
       return;
     }
     const height = (canvas.metrics?.height ?? 400) + 2;
-    if (snippet.shot) {
+    if (hasShot(snippet)) {
       // An embed is a link, and a link cannot carry the image.
       say("A screenshot cannot be embedded by link. Save the image instead.", "warn");
       return;
@@ -658,7 +706,7 @@ export function Studio() {
          * it are two claims about a file that does not exist. The same reason
          * the gutter, the tab strip and the status bar stand down.
          */}
-        {!snippet.shot ? (
+        {!isShotOnly(snippet) ? (
           <>
             <div className="mx-1 hidden h-5 w-px bg-stage-rule sm:block" aria-hidden />
 
@@ -698,7 +746,7 @@ export function Studio() {
            */}
           <button
             type="button"
-            onClick={() => fileInput.current?.click()}
+            onClick={() => openPicker({ kind: "new" })}
             title="Use a screenshot instead of code"
             className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] text-stage-graphite transition-colors hover:bg-stage-raised hover:text-stage-ink"
           >
@@ -766,6 +814,8 @@ export function Studio() {
             updatePane={updatePane}
             addPane={addPane}
             removePane={removePane}
+            onAddShot={() => openPicker({ kind: "add" })}
+            onEditShot={() => setWantsEditor(true)}
             activePaneId={activePane?.id ?? ""}
             setActivePaneId={setActivePaneId}
             customThemes={s.customThemes}
@@ -781,7 +831,7 @@ export function Studio() {
             className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6 lg:p-10"
             onPaste={(e) => pasteHandler(e, activePane?.id ?? "")}
           >
-            {hydrated && snippet.shot && !editing ? (
+            {hydrated && shotTarget?.shot && !editing ? (
               /*
                * What is on the canvas, and the way back.
                *
@@ -799,9 +849,9 @@ export function Studio() {
                */
               <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center p-3">
                 <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-stage-rule bg-stage/90 py-1.5 pr-1.5 pl-3.5 text-[12.5px] backdrop-blur">
-                  <span className="max-w-[22ch] truncate text-stage-ink">{snippet.shot.alt}</span>
+                  <span className="max-w-[22ch] truncate text-stage-ink">{shotTarget.shot.alt}</span>
                   <span className="text-stage-graphite tabular-nums">
-                    {snippet.shot.w} × {snippet.shot.h}
+                    {shotTarget.shot.w} × {shotTarget.shot.h}
                   </span>
                   <button
                     type="button"
@@ -812,45 +862,82 @@ export function Studio() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => fileInput.current?.click()}
+                    onClick={() => openPicker({ kind: "new" })}
                     className="cursor-pointer rounded-full px-2.5 py-1 text-stage-graphite transition-colors hover:text-stage-ink"
                   >
                     Replace
                   </button>
+                  {/*
+                   * Code beside the picture, which is a pane away now that a
+                   * pane is what holds one.
+                   */}
+                  {snippet.panes.length < 4 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const made = newPane({ lang: "typescript" });
+                        update({
+                          panes: [...snippet.panes, made],
+                          split: snippet.split === "none" ? "row" : snippet.split,
+                        });
+                        setActivePaneId(made.id);
+                        say("Code pane added. Type into it, or paste.");
+                      }}
+                      className="cursor-pointer rounded-full px-2.5 py-1 text-stage-graphite transition-colors hover:text-stage-ink"
+                    >
+                      Add code
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => {
-                      update({ shot: undefined });
-                      say("Back to code.");
+                      // The last picture leaves an empty editor rather than an
+                      // empty composition; one of several just closes.
+                      const rest = snippet.panes.filter((pane) => pane.id !== shotTarget.id);
+                      const panes = rest.length ? rest : [newPane({ lang: "typescript" })];
+                      update({ panes, split: panes.length > 1 ? snippet.split : "none" });
+                      setActivePaneId(panes[0].id);
+                      say(rest.length ? "Screenshot closed." : "Back to code.");
                     }}
                     className="cursor-pointer rounded-full px-2.5 py-1 text-stage-graphite transition-colors hover:text-stage-ink"
                   >
-                    Back to code
+                    {snippet.panes.length > 1 ? "Close it" : "Back to code"}
                   </button>
                 </div>
               </div>
             ) : null}
 
-            {hydrated && editing && snippet.shot ? (
+            {hydrated && editing && shotTarget?.shot ? (
               <ImageEditor
-                shot={snippet.shot}
+                shot={shotTarget.shot}
                 /*
                  * The device, as the layout computed it for this very
                  * composition. Absent with no device, where the window is
                  * whatever the picture needs and there is nothing to fit into.
                  */
+                /*
+                 * What the picture has to fit into, as the layout computed it
+                 * for this very composition: the device if there is one, the
+                 * other panes if there are any, and the window either way.
+                 *
+                 * Left out only when there is nothing to fit into — one pane,
+                 * no device — because then the window was measured from the
+                 * picture and an outline drawn exactly on its own edges tells
+                 * nobody anything.
+                 */
                 frame={
-                  canvas.metrics && snippet.device !== "none"
+                  canvas.metrics && (snippet.device !== "none" || snippet.panes.length > 1)
                     ? {
                         metrics: canvas.metrics,
-                        device: device(snippet.device),
+                        device: snippet.device === "none" ? null : device(snippet.device),
                         shell: SHELLS[snippet.shell],
+                        paneId: shotTarget.id,
                       }
                     : null
                 }
                 fit={snippet.shotFit}
                 onFit={(shotFit) => update({ shotFit })}
-                onChange={(shot) => update({ shot })}
+                onChange={(shot) => updatePane(shotTarget.id, { shot })}
                 onClose={() => setWantsEditor(false)}
                 onBusy={setBusy}
                 say={say}
@@ -867,7 +954,7 @@ export function Studio() {
                   s.leaveFirstRun();
                 }}
                 onText={acceptCode}
-                onPickImage={() => fileInput.current?.click()}
+                onPickImage={() => openPicker({ kind: "new" })}
                 onDismiss={s.leaveFirstRun}
               />
             ) : hydrated ? (
@@ -913,7 +1000,7 @@ export function Studio() {
            * type into, so leaning one made a code editor slide up from the
            * bottom of the screen holding code that is not on the canvas.
            */}
-          {!snippet.shot && (snippet.tilt !== "flat" || snippet.rotate !== 0) ? (
+          {!hasShot(snippet) && (snippet.tilt !== "flat" || snippet.rotate !== 0) ? (
             <div className="shrink-0 border-stage-rule border-t px-4 py-3">
               <label htmlFor="codepane" className="label mb-2 block text-stage-graphite">
                 {activePane?.title || "Code"}
