@@ -163,6 +163,18 @@ jobs:
       - name: Detection — the right language, confidently enough to act on
         run: npm run detectbench
 
+      # Both of these are arithmetic over the build, not a browser session.
+      #
+      # They are here rather than in the build job because they check the
+      # *exported* bytes: a sitemap entry only passes if a file exists to
+      # serve it, which is the check that would have caught 35 dead URLs
+      # being advertised to crawlers from the first deploy.
+      - name: Sitemap — every URL it lists is a page that exists
+        run: npm run sitemapcheck
+
+      - name: Worker — www goes to the apex, and nothing else moves
+        run: npm run workercheck
+
       # Every suite writes its renders here. On a failure they are the fastest
       # way to see what went wrong, and they are worthless after a green run.
       - name: Keep what the failure produced

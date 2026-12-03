@@ -39,6 +39,10 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
       const url = new URL(request.url);
+
+      const canonical = redirectToApex(url);
+      if (canonical) return canonical;
+
       if (url.pathname !== "/px") return env.ASSETS.fetch(request);
       return count(request, env, ctx);
     } catch {
@@ -47,6 +51,31 @@ export default {
     }
   },
 } satisfies ExportedHandler<Env>;
+
+/**
+ * One site, one hostname.
+ *
+ * `www.codeshots.app` and `codeshots.app` both answered 200, which means every
+ * page existed at two addresses — and roughly a quarter of early traffic
+ * arrived at the `www` one. The canonical tag tells a crawler which to prefer
+ * and is only ever advisory; a 301 settles it. It also keeps analytics honest,
+ * since two hostnames are two rows in every report, and keeps the `/px` cookie
+ * on one origin rather than split across two that cannot see each other's.
+ *
+ * 301 rather than 302 because this is permanent, and the permanent one is what
+ * passes ranking on and what browsers will cache.
+ *
+ * The path and the query come along. A redirect that drops them turns a shared
+ * deep link into a trip to the homepage, and a share link here carries the
+ * whole snippet in its fragment — which never reaches the server, and survives
+ * because the browser reattaches it to whatever it is redirected to.
+ */
+export function redirectToApex(url: URL): Response | null {
+  if (url.hostname !== "www.codeshots.app") return null;
+  const to = new URL(url);
+  to.hostname = "codeshots.app";
+  return Response.redirect(to.toString(), 301);
+}
 
 function count(request: Request, env: Env, ctx: ExecutionContext): Response {
   if (request.method !== "POST") {

@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { FEATURED } from "@/lib/languages";
+import { SAMPLE_LANGUAGES } from "@/lib/samples";
 import { SITE } from "./layout";
 
 /*
@@ -26,8 +26,22 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: SITE.url, lastModified: now, changeFrequency: "monthly", priority: 1 },
     { url: `${SITE.url}/studio`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
-    ...FEATURED.filter((l) => l.id !== "text").map((l) => ({
-      url: `${SITE.url}/languages/${l.id}`,
+    /*
+     * The same list `generateStaticParams` builds pages from, and for a
+     * reason that cost this site its first crawl.
+     *
+     * This used to map over `FEATURED`, which is the picker's language list —
+     * 59 entries — while the pages are generated from `SAMPLES`, which is the
+     * 24 languages that have a code sample to show. So the sitemap advertised
+     * 35 URLs that have never existed, and a sitemap that is more than half
+     * 404s is read by a crawler as a site that does not know what it has.
+     *
+     * Two lists that must agree, maintained separately, will not agree. There
+     * is one list now, and it is the one the build itself uses, so a page and
+     * its sitemap entry are the same fact.
+     */
+    ...SAMPLE_LANGUAGES.map((id) => ({
+      url: `${SITE.url}/languages/${id}`,
       lastModified: now,
       changeFrequency: "monthly" as const,
       priority: 0.6,
