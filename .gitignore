@@ -46,3 +46,4 @@ next-env.d.ts
 # scratch: rendered samples and throwaway scripts
 /tmp
 /scripts/tmp
+tmp/

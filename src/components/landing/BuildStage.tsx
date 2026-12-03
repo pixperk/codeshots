@@ -62,7 +62,18 @@ const BASE: Snippet = {
 };
 
 /** Four beats: bare code, a window, the whole editor, the finished export. */
-const BEATS: Array<{ snippet: Snippet; title: string; body: string }> = [
+/**
+ * `fill` makes a beat cover the box rather than fit inside it.
+ *
+ * Only the last one needs it, and it needs it for a reason worth writing down:
+ * it is the only beat whose snippet has a canvas of its own. Fitted inside the
+ * box like the others, its canvas was letterboxed and the page's own black
+ * showed around it — two backgrounds, nested, with a visible seam between
+ * them. Covering the box means the only background on screen is the one the
+ * beat is about. The crop falls in the canvas padding, which is generous
+ * enough that nothing of the window is lost.
+ */
+const BEATS: Array<{ snippet: Snippet; title: string; body: string; fill?: boolean }> = [
   {
     snippet: BASE,
     title: "Start with the code",
@@ -106,6 +117,7 @@ const BEATS: Array<{ snippet: Snippet; title: string; body: string }> = [
       padding: 44,
       shadow: 3,
     },
+    fill: true,
     title: "And then it is an export",
     body: "On a generated canvas, as vector. Sharp at any size, and the words inside it are still real text.",
   },
@@ -125,10 +137,22 @@ export function BuildStage() {
         const host = hosts.current[i];
         if (!host) continue;
 
+        /*
+         * Fitted into the box rather than sizing it.
+         *
+         * The four snippets are deliberately different — bare code, then a
+         * window, then a whole editor, then a canvas — so their natural
+         * aspects run from 1.76 to 2.30 and their heights varied by ninety
+         * pixels. Stacked and cross-faded, that made every hand-over jump the
+         * picture and shove the copy underneath it. Letting each one scale to
+         * fit a fixed box keeps the footprint identical, so the only thing
+         * that changes between beats is the thing the beat is about.
+         */
         const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
         const node = doc.documentElement;
         node.setAttribute("width", "100%");
-        node.removeAttribute("height");
+        node.setAttribute("height", "100%");
+        node.setAttribute("preserveAspectRatio", beat.fill ? "xMidYMid slice" : "xMidYMid meet");
         node.setAttribute("aria-hidden", "true");
         node.style.display = "block";
         host.replaceChildren(document.importNode(node, true));
@@ -141,37 +165,118 @@ export function BuildStage() {
     };
   }, []);
 
+  /**
+   * Which beat is showing, decided by scroll but *not* driven by it.
+   *
+   * This used to be four CSS animations on a scroll timeline, so the opacity
+   * of each card was a direct function of scroll position. That is the right
+   * mechanism for a progress bar and the wrong one for a card: scroll arrives
+   * in chunks — a trackpad flick is a handful of large jumps, not a smooth
+   * ramp — and a dissolve wired straight to it inherits every one of them. It
+   * looked stepped however carefully the ranges were tuned, because the
+   * stepping was in the input.
+   *
+   * So scroll only chooses *which* beat; the dissolve itself is a plain CSS
+   * transition with its own easing and its own 520ms, and comes out identical
+   * whether you nudge the wheel or throw the page. The distinction is the one
+   * the scrollytelling literature draws between scroll-driven and
+   * scroll-triggered, and it says reveals belong in the second camp.
+   *
+   * Four sentinels spaced down the track, each activating as it crosses the
+   * middle of the viewport. An observer rather than a scroll handler, so the
+   * work happens when a boundary is crossed rather than on every frame.
+   */
+  /*
+   * With reduced motion there is no sequence: the conclusion is shown and the
+   * observer never runs. Decided in the initialiser rather than corrected by
+   * an effect, so the first paint is already right.
+   */
+  const [active, setActive] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? BEATS.length - 1
+      : 0,
+  );
+  const marks = useRef<Array<HTMLDivElement | null>>([]);
+
+  useEffect(() => {
+    const els = marks.current.filter(Boolean) as HTMLDivElement[];
+    if (els.length === 0) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const i = els.indexOf(entry.target as HTMLDivElement);
+          if (i >= 0) setActive(i);
+        }
+      },
+      /*
+       * A thin band across the middle of the screen, and sentinels that each
+       * span a quarter of the track — so exactly one is in the band at a time
+       * and crossing a boundary hands over cleanly in either direction.
+       *
+       * The band needs height. An exact `-50% / -50%` leaves a line of zero
+       * height, and an intersection of zero area never reports as
+       * intersecting, which is why the first attempt sat on beat one for the
+       * whole section.
+       */
+      { rootMargin: "-49.9% 0px -49.9% 0px", threshold: 0 },
+    );
+
+    for (const el of els) io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   return (
     <section className="stage" aria-label="How a snippet is built">
       {/* The track is four screens tall; the pin holds one screen of it. */}
-      <div className="stage-track h-[320vh]">
+      <div className="stage-track relative h-[320vh]">
+        {/* One band per beat, each covering its share of the track. They draw
+            nothing; they exist to be crossed. */}
+        {BEATS.map((beat, i) => (
+          <div
+            key={`mark-${beat.title}`}
+            ref={(el) => {
+              marks.current[i] = el;
+            }}
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0"
+            style={{ top: `${(i * 100) / BEATS.length}%`, height: `${100 / BEATS.length}%` }}
+          />
+        ))}
+
         <div className="stage-pin">
           <div className="relative flex w-full max-w-[1180px] flex-col items-center gap-10 px-5 sm:px-8">
             {/* The product shot. Each beat is stacked; the last is the one
                 left visible when nothing can scrub. */}
-            <div className="stage-subject relative w-full max-w-[760px]">
+            <div className="stage-subject relative h-[clamp(240px,30vw,380px)] w-full max-w-[860px]">
               {BEATS.map((beat, i) => (
                 <div
                   key={beat.title}
                   ref={(el) => {
                     hosts.current[i] = el;
                   }}
-                  className={`min-w-0 ${i === 0 ? "relative" : "absolute inset-0"} beat beat-${i + 1}`}
+                  data-active={i === active}
+                  className="beat absolute inset-0 flex min-w-0 items-center justify-center"
                 />
               ))}
-              {!ready ? (
-                <div className="aspect-[4/3] w-full animate-pulse rounded-xl bg-ink" aria-hidden />
-              ) : null}
+              {!ready ? <div className="absolute inset-0 animate-pulse rounded-xl bg-ink" aria-hidden /> : null}
             </div>
 
             {/* The copy crosses the stage with it. */}
-            <div className="relative h-24 w-full max-w-[52ch] text-center">
+            {/* A fixed box, tall enough for the longest body at the narrowest
+                width, so the copy never reflows the section as it changes. */}
+            <div className="relative h-[8.5rem] w-full max-w-[52ch] text-center sm:h-28">
               {BEATS.map((beat, i) => (
-                <div key={beat.title} className={`beat beat-${i + 1} absolute inset-0`}>
-                  <h2 className="font-display text-[clamp(1.5rem,3vw,2.1rem)] leading-tight tracking-[-0.03em]">
+                <div key={beat.title} data-active={i === active} className="beat absolute inset-0">
+                  <h2 className="font-display text-[clamp(1.5rem,3vw,2.1rem)] leading-[1.1] tracking-[-0.03em] text-balance">
                     {beat.title}
                   </h2>
-                  <p className="mx-auto mt-2 max-w-[46ch] text-support text-graphite">{beat.body}</p>
+                  <p className="mx-auto mt-2.5 max-w-[46ch] text-support leading-relaxed text-graphite text-pretty">
+                    {beat.body}
+                  </p>
                 </div>
               ))}
             </div>

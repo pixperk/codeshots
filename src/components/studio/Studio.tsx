@@ -15,6 +15,7 @@ import { isCustomTheme } from "@/lib/themes";
 import { useSnippet } from "@/lib/useSnippet";
 import { Listbox } from "./Listbox";
 import { FirstRun } from "./FirstRun";
+import { PhonePresets } from "./PhonePresets";
 import { Rail } from "./Rail";
 
 type Note = { id: number; text: string; tone: "ok" | "warn" } | null;
@@ -97,7 +98,6 @@ export function Studio() {
   const [format, setFormat] = useExportSetting("format", "png", EXPORT_FORMATS);
   const [scale, setScale] = useExportSetting("scale", 2, SCALES);
   const [activePaneId, setActivePaneId] = useState<string>(snippet.panes[0]?.id ?? "p0");
-  const [railOpen, setRailOpen] = useState(false);
 
   const noteId = useRef(0);
   const say = useCallback((text: string, tone: "ok" | "warn" = "ok") => {
@@ -509,7 +509,10 @@ export function Studio() {
   return (
     <div className="flex h-dvh flex-col bg-stage text-stage-ink">
       {/* ---------------------------------------------------------------- */}
-      <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-stage-rule border-b px-3 py-2.5 sm:px-4">
+      {/* One row, always. It used to wrap, so on a phone the logo, the
+          formatter and the primary action each took a line of their own and
+          the header was a third of the screen. */}
+      <header className="flex shrink-0 items-center gap-x-2 border-stage-rule border-b px-3 py-2.5 sm:px-4">
         <Link href="/" className="shrink-0" aria-label="Codeshots home">
           <Wordmark className="h-4 w-auto" tone="light" />
         </Link>
@@ -521,7 +524,7 @@ export function Studio() {
           onClick={runFormat}
           disabled={!tool || busy !== null}
           title={tool ? `Reprint with ${tool} (⌘⇧F)` : `No formatter parses ${activePane?.lang}`}
-          className="shrink-0 cursor-pointer rounded-md border border-stage-rule px-3 py-1.5 text-[13px] text-stage-ink transition-colors hover:border-stage-ink/40 hover:bg-stage-raised disabled:cursor-not-allowed disabled:opacity-40"
+          className="hidden shrink-0 cursor-pointer rounded-md border border-stage-rule px-3 py-1.5 text-[13px] text-stage-ink transition-colors hover:border-stage-ink/40 hover:bg-stage-raised disabled:cursor-not-allowed disabled:opacity-40 sm:block"
         >
           {busy === "Formatting" ? "Formatting…" : "Format"}
         </button>
@@ -533,7 +536,8 @@ export function Studio() {
           </span>
         )}
 
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+        <div className="ml-auto flex items-center justify-end gap-1.5">
+          <span className="hidden items-center gap-1.5 sm:flex">
           <IconButton label="Undo" onClick={undo} disabled={!canUndo} shortcut="⌘Z">
             <path d="M3 8h8a4 4 0 0 1 0 8H7" />
             <path d="m6 5-3 3 3 3" />
@@ -542,8 +546,9 @@ export function Studio() {
             <path d="M17 8H9a4 4 0 0 0 0 8h4" />
             <path d="m14 5 3 3-3 3" />
           </IconButton>
+          </span>
 
-          <div className="mx-1 h-5 w-px bg-stage-rule" aria-hidden />
+          <div className="mx-1 hidden h-5 w-px bg-stage-rule sm:block" aria-hidden />
 
           {/* Copy is the loud one, and Save is not.
               Almost nobody wants a file on disk; they want the picture in the
@@ -570,24 +575,16 @@ export function Studio() {
             {busy === "Exporting" ? "Saving…" : "Save"}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setRailOpen((v) => !v)}
-            aria-expanded={railOpen}
-            className="cursor-pointer rounded-md border border-stage-rule px-3 py-1.5 text-[13px] lg:hidden"
-          >
-            {railOpen ? "Close" : "Settings"}
-          </button>
+
         </div>
       </header>
 
       {/* ---------------------------------------------------------------- */}
       <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
-        <aside
-          className={`${
-            railOpen ? "flex" : "hidden"
-          } h-[55vh] w-full shrink-0 flex-col border-stage-rule border-t lg:flex lg:h-auto lg:w-[320px] lg:border-t-0 lg:border-r`}
-        >
+        {/* Desktop only. On a phone the rail covered half the screen with
+            controls too small to aim at, and hid the picture you were
+            changing; `PhonePresets` below the canvas replaces it. */}
+        <aside className="hidden w-full shrink-0 flex-col border-stage-rule lg:flex lg:h-auto lg:w-[320px] lg:border-r">
           <Rail
             snippet={snippet}
             update={update}
@@ -637,6 +634,19 @@ export function Studio() {
               />
             ) : null}
           </div>
+
+          {/* The phone edition: presets under the picture, nothing that needs
+              a cursor. */}
+          {hydrated && !s.firstRun ? (
+            <PhonePresets
+              snippet={snippet}
+              update={update}
+              updatePane={updatePane}
+              onFormat={runFormat}
+              tool={tool}
+              busy={busy}
+            />
+          ) : null}
 
           {/* A code pane for the cases the overlay cannot serve: a tilted
               window, or anyone who simply prefers a box. */}
@@ -709,10 +719,17 @@ export function Studio() {
                 ) : null}
               </div>
 
-              <FooterButton onClick={doCopyImage}>Copy image</FooterButton>
+              {/* Copy image is already the header's primary action, and embed
+                  and code are things people do at a desk. A phone keeps the
+                  link and the way out. */}
+              <span className="hidden sm:contents">
+                <FooterButton onClick={doCopyImage}>Copy image</FooterButton>
+              </span>
               <FooterButton onClick={doCopyLink}>Copy link</FooterButton>
-              <FooterButton onClick={doCopyEmbed}>Copy embed</FooterButton>
-              <FooterButton onClick={doCopyCode}>Copy code</FooterButton>
+              <span className="hidden sm:contents">
+                <FooterButton onClick={doCopyEmbed}>Copy embed</FooterButton>
+                <FooterButton onClick={doCopyCode}>Copy code</FooterButton>
+              </span>
               <FooterButton onClick={reset}>Start over</FooterButton>
             </div>
           </footer>
