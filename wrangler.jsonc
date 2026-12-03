@@ -1,13 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
 
-  // A static site on Workers: no server code, just the built files.
+  // Almost a static site on Workers: the built files, and one endpoint.
   //
-  // There is no `main` here on purpose. Nothing in this product needs a
-  // server — highlighting, formatting and rendering all happen in the
-  // browser, and a share link carries the whole snippet inside itself — so
-  // the Worker is pure assets and Cloudflare serves them from the edge.
+  // This had no `main` at all, and the reasoning still holds for everything
+  // the product does — highlighting, formatting and rendering all happen in
+  // the browser, and a share link carries the whole snippet inside itself.
+  // The one thing that cannot happen in the browser is counting, because a
+  // count the browser keeps is a count only that browser can see.
+  //
+  // So the Worker exists for `/px` and nothing else. Every other path is
+  // served from `assets` exactly as before, and the handler falls through to
+  // them if it throws, so the site cannot be taken down by its own counter.
   "name": "codeshots",
+  "main": "./worker.ts",
   "compatibility_date": "2026-12-02",
 
   // The site's own domain, which is also what `metadataBase` and every
@@ -35,6 +41,20 @@
 
     // An unknown path is a 404 page, not a rewrite to the index: every real
     // route is prerendered, so anything else genuinely does not exist.
-    "not_found_handling": "404-page"
-  }
+    "not_found_handling": "404-page",
+
+    // The Worker needs to hand requests back to the asset server for every
+    // path but its own.
+    "binding": "ASSETS"
+  },
+
+  /*
+   * Where new-versus-returning is recorded.
+   *
+   * Cloudflare Web Analytics answers everything else and is cookieless by
+   * design, which is precisely why it cannot answer this one. Analytics Engine
+   * is Cloudflare's own store for a custom metric; `npm run visitors` reads it
+   * back with SQL.
+   */
+  "analytics_engine_datasets": [{ "binding": "VISITS", "dataset": "codeshots_visits" }]
 }

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
+import { Analytics } from "@/components/Analytics";
 import "./globals.css";
 
 const sans = Instrument_Sans({
@@ -124,7 +125,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           crossOrigin="anonymous"
         />
       </head>
-      <body className="min-h-full bg-void text-chalk">{children}</body>
+      <body className="min-h-full bg-void text-chalk">
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }

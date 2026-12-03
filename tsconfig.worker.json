@@ -1,0 +1,22 @@
+{
+  // The Worker, checked on its own.
+  //
+  // It cannot share the app's config: `wrangler types` declares the Workers
+  // runtime as ambient globals, and those shadow the DOM's `Response`,
+  // `Headers` and `fetch` with incompatible shapes. One project per runtime is
+  // the only way both halves get checked against the globals they actually
+  // run with.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["worker.ts", "worker-configuration.d.ts"]
+}

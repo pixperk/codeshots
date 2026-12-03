@@ -40,6 +40,16 @@
     "node_modules",
     "tmp",
     "out",
-    ".next"
+    ".next",
+    // The Worker is checked by `tsconfig.worker.json`, not here.
+    //
+    // `wrangler types` writes the whole Workers runtime into
+    // `worker-configuration.d.ts` as ambient globals, and several of them —
+    // `Response`, `Headers`, `fetch` — have different signatures from the DOM
+    // versions this app is written against. Including it here replaced the
+    // browser's `Response` project-wide, and the first thing that broke was
+    // `downloadBlob`, which appends an anchor to the document.
+    "worker.ts",
+    "worker-configuration.d.ts"
   ]
 }

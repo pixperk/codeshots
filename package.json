@@ -7,7 +7,7 @@
     "build": "node scripts/copy-wasm.mjs && next build",
     "start": "tsx scripts/serve-out.mts",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && wrangler types > /dev/null && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
     "copy-wasm": "node scripts/copy-wasm.mjs",
     "icons": "node scripts/fetch-icons.mjs",
     "smoke": "tsx scripts/smoke.mts",
@@ -22,7 +22,8 @@
     "studioshots": "tsx scripts/studioshots.mts",
     "preview": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
-    "serve": "tsx scripts/serve-out.mts"
+    "serve": "tsx scripts/serve-out.mts",
+    "visitors": "tsx scripts/visitors.mts"
   },
   "dependencies": {
     "@fontsource/azeret-mono": "^5.3.0",

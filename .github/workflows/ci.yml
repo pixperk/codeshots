@@ -56,6 +56,12 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # The analytics beacon is compiled in, so it has to be present at
+          # build time rather than at deploy time. Absent — on a fork, or
+          # before the secret is set — the build simply ships no beacon and
+          # the site sends nothing anywhere.
+          NEXT_PUBLIC_CF_BEACON_TOKEN: ${{ secrets.CF_BEACON_TOKEN }}
 
       # The bytes that get tested are the bytes that get deployed. Rebuilding
       # in each job would be faster, but then the artefact the tests passed
