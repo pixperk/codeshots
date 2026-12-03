@@ -10,6 +10,7 @@ import { GuidedDemo } from "@/components/landing/GuidedDemo";
 import { Hero } from "@/components/landing/Hero";
 import { Showcase } from "@/components/landing/Showcase";
 import { languageLabel } from "@/lib/languages";
+import { formatStars, stars } from "@/lib/stars";
 import { TOOL_NAMES } from "@/lib/format";
 import { SITE } from "./layout";
 
@@ -26,7 +27,9 @@ const GRAMMARS = bundledLanguagesInfo.length;
 const THEME_COUNT = bundledThemesInfo.length;
 const FORMATTERS = [...new Set(Object.values(TOOL_NAMES))];
 
-export default function Home() {
+export default async function Home() {
+  const starCount = await stars();
+
   return (
     <>
       <JsonLd />
@@ -36,7 +39,7 @@ export default function Home() {
         <div className="scroll-rule h-full w-full bg-mark" />
       </div>
 
-      <Header />
+      <Header starCount={starCount} />
 
       {/* --- Opening. The destination, visible before a word is read. ----- */}
       <Hero languages={GRAMMARS} formatters={FORMATTERS.length} />
@@ -226,14 +229,15 @@ export default function Home() {
 
 // ---------------------------------------------------------------------------
 
-function Header() {
+function Header({ starCount }: { starCount: number | null }) {
   return (
     <header className="fixed inset-x-0 top-0 z-40 border-rule border-b bg-void/70 backdrop-blur-xl">
       <div className="mx-auto flex w-full max-w-[1180px] items-center justify-between px-5 py-4 sm:px-8">
         <Link href="/" aria-label="Codeshots home">
           <Wordmark className="h-5 w-auto" tone="light" />
         </Link>
-        <nav className="flex items-center gap-6 text-support">
+        <nav className="flex items-center gap-4 text-support sm:gap-6">
+          <GitHubStars count={starCount} />
           <Link
             href="/languages/typescript"
             className="hidden text-graphite underline-offset-4 transition-colors hover:text-chalk sm:inline"
@@ -249,6 +253,48 @@ function Header() {
         </nav>
       </div>
     </header>
+  );
+}
+
+/**
+ * The repository, and its stars once it has any.
+ *
+ * A count of nought is worse than no count. It is the one number that says
+ * something about the project rather than about the link — "nobody has starred
+ * this" — and printing it is paying for a decoration with the opposite of what
+ * it was meant to buy. So below one, the link is just the mark.
+ *
+ * `null` lands in the same branch for a different reason: the build could not
+ * reach GitHub. See `stars()`.
+ *
+ * The count sits in the same pill as the mark rather than beside it, because
+ * two separate shapes read as two links, and this is one.
+ */
+function GitHubStars({ count }: { count: number | null }) {
+  const show = count !== null && count > 0;
+
+  return (
+    <a
+      href="https://github.com/pixperk/codeshots"
+      target="_blank"
+      rel="noreferrer"
+      aria-label={show ? `Codeshots on GitHub, ${count.toLocaleString("en-US")} stars` : "Codeshots on GitHub"}
+      className={`group inline-flex items-center text-graphite transition-colors hover:text-chalk ${
+        show ? "gap-2 rounded-full border border-rule-strong py-1 pr-3 pl-2.5" : ""
+      }`}
+    >
+      <BrandMark name="github" className="size-[18px] shrink-0" />
+      {show ? (
+        <span className="inline-flex items-center gap-1">
+          {/* A plain glyph, not a brand mark: the star means "stars", and
+              drawing it keeps it in step with the text colour. */}
+          <svg viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="currentColor" aria-hidden focusable="false">
+            <path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3-5.8 3 1.1-6.5L2.6 9.3l6.5-.9z" />
+          </svg>
+          <span className="tabular-nums">{formatStars(count)}</span>
+        </span>
+      ) : null}
+    </a>
   );
 }
 

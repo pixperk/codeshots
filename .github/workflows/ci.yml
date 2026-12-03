@@ -56,6 +56,11 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # Only so the star count in the header can be read without meeting
+          # GitHub's unauthenticated rate limit. The build works without it;
+          # the header simply ships no number.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # The bytes that get tested are the bytes that get deployed. Rebuilding
       # in each job would be faster, but then the artefact the tests passed
