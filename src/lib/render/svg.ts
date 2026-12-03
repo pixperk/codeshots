@@ -7,6 +7,7 @@ import {
   type ShellColors,
   TILT_BY_ID,
   device as deviceSpecFor,
+  standFor,
   tiltTransform,
 } from "../frames";
 import { ACTIVITY_ICONS, CHEVRON, STATUS_ICONS, type FileMark, iconFor } from "../icons";
@@ -1315,18 +1316,46 @@ function phoneShell(
   const rim = Math.max(1.2, 1.6 * k);
 
   const defs = [
-    `<linearGradient id="${uid}pb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${mix(
-      c.chassisEdge,
+    /*
+     * The frame, across the body rather than diagonally down it.
+     *
+     * A phone's side is a polished band curving away from you, so almost all
+     * of the light it returns comes from the two or three millimetres right at
+     * the edge — it is brilliant at the very outside and gone a moment later.
+     * The old fill was a corner-to-corner gradient, which is what you reach
+     * for when you are thinking of the body as a flat shape rather than as
+     * something with sides, and it made the phone look printed on.
+     *
+     * The right rail is a shade dimmer than the left throughout, because the
+     * light in every other object on this canvas comes from the upper left and
+     * a phone lit from both sides equally is a phone lit by nothing.
+     */
+    `<linearGradient id="${uid}pb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${mix(
+      c.chassis,
       "#FFFFFF",
-      0.35,
-    )}"/><stop offset="0.5" stop-color="${c.chassis}"/><stop offset="1" stop-color="${
-      c.chassisDark
-    }"/></linearGradient>`,
+      0.55,
+    )}"/><stop offset="0.035" stop-color="${c.chassis}"/><stop offset="0.1" stop-color="${
+      c.chassisEdge
+    }"/><stop offset="0.45" stop-color="${c.chassisDark}"/><stop offset="0.9" stop-color="${
+      c.chassisEdge
+    }"/><stop offset="0.968" stop-color="${mix(c.chassis, "#FFFFFF", 0.2)}"/><stop offset="1" stop-color="${mix(
+      c.chassisDark,
+      "#000000",
+      0.25,
+    )}"/></linearGradient>`,
+    // The same band seen from top to bottom: lit along the top edge, in its
+    // own shadow along the bottom.
+    `<linearGradient id="${uid}pbv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.3"/><stop offset="0.08" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="0.9" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity="0.35"/></linearGradient>`,
+    // The sheen lying across the glass, off the top-left corner.
+    `<linearGradient id="${uid}sheen" x1="0" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.07"/><stop offset="0.26" stop-color="#FFFFFF" stop-opacity="0.015"/><stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>`,
   ];
 
   const under = [
     // The body, and a brighter rim where the metal edge catches the light.
     `<rect x="${n(m.lidX)}" y="0" width="${n(bodyW)}" height="${n(bodyH)}" rx="${n(bodyR)}" fill="url(#${uid}pb)"/>`,
+    `<rect x="${n(m.lidX)}" y="0" width="${n(bodyW)}" height="${n(bodyH)}" rx="${n(
+      bodyR,
+    )}" fill="url(#${uid}pbv)"/>`,
     `<rect x="${n(m.lidX + rim / 2)}" y="${n(rim / 2)}" width="${n(bodyW - rim)}" height="${n(
       bodyH - rim,
     )}" rx="${n(Math.max(0, bodyR - rim / 2))}" fill="none" stroke="${mix(
@@ -1338,6 +1367,13 @@ function phoneShell(
     `<rect x="${n(m.lidX + rim * 1.5)}" y="${n(rim * 1.5)}" width="${n(bodyW - rim * 3)}" height="${n(
       bodyH - rim * 3,
     )}" rx="${n(Math.max(0, bodyR - rim * 1.5))}" fill="${c.panel}"/>`,
+    // The shadow the frame casts onto the glass along the top and left, which
+    // is the only thing that says the screen is set *into* the body.
+    `<rect x="${n(m.lidX + rim * 1.5)}" y="${n(rim * 1.5)}" width="${n(bodyW - rim * 3)}" height="${n(
+      bodyH - rim * 3,
+    )}" rx="${n(Math.max(0, bodyR - rim * 1.5))}" fill="none" stroke="#000000" stroke-opacity="0.45" stroke-width="${n(
+      Math.max(0.8, k * 1.1),
+    )}"/>`,
   ];
 
   const over: string[] = [];
@@ -1428,10 +1464,31 @@ function phoneShell(
   // Buttons, on the edges where they actually are: volume up and down on one
   // side, the side button lower down on the other.
   const bw = Math.max(1.5, 3 * k);
+  /*
+   * A nub standing proud of the rail, not a dark tick drawn on it.
+   *
+   * Two rectangles: the button in the frame's own metal, and a hairline of
+   * shadow where it leaves the body. At the sizes anybody exports at this is
+   * four pixels of difference, and it is the four pixels that stop the side of
+   * the phone looking like it has been scored with a pen.
+   */
+  defs.push(
+    `<linearGradient id="${uid}btn" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${mix(
+      c.chassis,
+      "#FFFFFF",
+      0.15,
+    )}"/><stop offset="0.55" stop-color="${c.chassisEdge}"/><stop offset="1" stop-color="${mix(
+      c.chassisDark,
+      "#000000",
+      0.4,
+    )}"/></linearGradient>`,
+  );
   const btn = (x: number, y: number, h: number) =>
-    `<rect x="${n(x)}" y="${n(y)}" width="${n(bw)}" height="${n(h)}" rx="${n(bw / 2)}" fill="${
-      c.chassisDark
-    }"/>`;
+    `<rect x="${n(x)}" y="${n(y)}" width="${n(bw)}" height="${n(h)}" rx="${n(
+      bw / 2,
+    )}" fill="url(#${uid}btn)" stroke="#000000" stroke-opacity="0.35" stroke-width="${n(
+      Math.max(0.4, k * 0.5),
+    )}"/>`;
   over.push(
     btn(m.lidX - bw * 0.6, bodyH * 0.17, bodyH * 0.045),
     btn(m.lidX - bw * 0.6, bodyH * 0.24, bodyH * 0.075),
@@ -1439,11 +1496,25 @@ function phoneShell(
     btn(m.lidX + bodyW - bw * 0.4, bodyH * 0.26, bodyH * 0.11),
   );
 
+  /*
+   * The sheen, last, so it lies across the glass and the cut-out alike.
+   *
+   * One soft wedge off the top-left corner at seven per cent. Any stronger and
+   * it is a glare effect; any weaker and the screen is a hole. It is the
+   * cheapest three-dimensionality there is, because a flat surface that
+   * returns no light at all is the one thing a photograph never shows.
+   */
+  over.push(
+    `<rect x="${n(m.windowInShellX)}" y="${n(m.windowInShellY)}" width="${n(screenW)}" height="${n(
+      m.windowH,
+    )}" rx="${n(screenW * spec.screenRadius)}" fill="url(#${uid}sheen)" pointer-events="none"/>`,
+  );
+
   return { defs: defs.join(""), under: under.join(""), over: over.join("") };
 }
 
 function deviceShell(snippet: Snippet, m: Metrics, uid: string): { defs: string; under: string; over: string } {
-  const c = SHELLS[snippet.shell] ?? SHELLS.silver;
+  const c = SHELLS[snippet.shell] ?? SHELLS.graphite;
   const defs: string[] = [];
   const under: string[] = [];
   const over: string[] = [];
@@ -1478,17 +1549,35 @@ function deviceShell(snippet: Snippet, m: Metrics, uid: string): { defs: string;
       // ends; a radial fill made it a flat slab with a rim, which is what was
       // reading as a separate white bar under the screen rather than as the
       // bottom half of the same object.
+      /*
+       * The base, darker than the lid rather than brighter.
+       *
+       * It used to be painted in `chassis` straight — the finish's lightest
+       * value — which on a dark canvas made the base the brightest object in
+       * the picture and the screen the second brightest. A laptop deck is
+       * below the display and angled away from the room, so it is in shadow;
+       * every value here is mixed a quarter of the way to black, which is what
+       * stops the thing reading as a screen balanced on a white bar.
+       */
       `<linearGradient id="${uid}base" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${mix(
         c.chassisDark,
-        c.chassisEdge,
-        0.45,
-      )}"/><stop offset="0.12" stop-color="${c.chassisEdge}"/><stop offset="0.5" stop-color="${
-        c.chassis
-      }"/><stop offset="0.88" stop-color="${c.chassisEdge}"/><stop offset="1" stop-color="${mix(
+        "#000000",
+        0.35,
+      )}"/><stop offset="0.1" stop-color="${mix(c.chassisEdge, "#000000", 0.25)}"/><stop offset="0.45" stop-color="${mix(
+        c.chassis,
+        "#000000",
+        0.22,
+      )}"/><stop offset="0.9" stop-color="${mix(c.chassisEdge, "#000000", 0.3)}"/><stop offset="1" stop-color="${mix(
         c.chassisDark,
-        c.chassisEdge,
+        "#000000",
         0.45,
       )}"/></linearGradient>`,
+      // The sliver of deck you see above the front edge, catching the room.
+      `<linearGradient id="${uid}deck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(
+        c.chassisDark,
+        "#000000",
+        0.55,
+      )}"/><stop offset="1" stop-color="${mix(c.chassis, "#FFFFFF", 0.12)}"/></linearGradient>`,
       `<linearGradient id="${uid}baseShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.55" stop-color="${
         c.chassisDark
       }" stop-opacity="0"/><stop offset="1" stop-color="${mix(c.chassisDark, "#000000", 0.35)}" stop-opacity="0.85"/></linearGradient>`,
@@ -1540,28 +1629,53 @@ function deviceShell(snippet: Snippet, m: Metrics, uid: string): { defs: string;
     const baseY = lidH - 10 * k;
     const r1 = 2 * k;
     const r2 = 12 * k;
+    const deckH = 5 * k;
     over.push(
-      `<path d="M ${n(r1)} ${n(baseY)} H ${n(shellW - r1)} a ${n(r1)} ${n(r1)} 0 0 1 ${n(r1)} ${n(r1)} V ${n(
+      /*
+       * The deck, and the shadow the lid drops onto it.
+       *
+       * Straight on you see almost none of a laptop's top surface — five
+       * pixels at reference scale — but those five pixels are the difference
+       * between a body with a top and a bar with a gradient. The lid's shadow
+       * falls across them, which is the only cue in the whole drawing that the
+       * screen is standing in front of the base rather than beside it.
+       */
+      `<path d="M ${n(r1)} ${n(baseY)} H ${n(shellW - r1)} a ${n(r1)} ${n(r1)} 0 0 1 ${n(r1)} ${n(
+        r1,
+      )} V ${n(baseY + deckH)} H ${n(-r1)} V ${n(baseY + r1)} a ${n(r1)} ${n(r1)} 0 0 1 ${n(r1)} ${n(
+        -r1,
+      )} Z" fill="url(#${uid}deck)"/>`,
+      `<rect x="${n(lidX)}" y="${n(baseY)}" width="${n(lidW)}" height="${n(
+        deckH * 0.85,
+      )}" fill="#000000" fill-opacity="0.4"/>`,
+    );
+    over.push(
+      `<path d="M 0 ${n(baseY + deckH)} H ${n(shellW)} V ${n(
         baseY + baseH - r2,
       )} a ${n(r2)} ${n(r2)} 0 0 1 ${n(-r2)} ${n(r2)} H ${n(r2)} a ${n(r2)} ${n(r2)} 0 0 1 ${n(-r2)} ${n(
         -r2,
-      )} V ${n(baseY + r1)} a ${n(r1)} ${n(r1)} 0 0 1 ${n(r1)} ${n(-r1)} Z" fill="url(#${uid}base)" stroke="${
-        c.chassisDark
-      }" stroke-width="${n(1.5 * k)}"/>`,
+      )} Z" fill="url(#${uid}base)" stroke="${mix(c.chassisDark, "#000000", 0.5)}" stroke-width="${n(1.2 * k)}"/>`,
+      // The lit edge between deck and front, the same note the monitor foot
+      // ends on.
+      `<path d="M ${n(r2)} ${n(baseY + deckH)} H ${n(shellW - r2)}" stroke="${mix(
+        c.chassis,
+        "#FFFFFF",
+        0.3,
+      )}" stroke-opacity="0.4" stroke-width="${n(Math.max(0.7, k * 0.8))}" stroke-linecap="round"/>`,
       // The inset shadow along the base's underside.
-      `<path d="M ${n(r1)} ${n(baseY)} H ${n(shellW - r1)} a ${n(r1)} ${n(r1)} 0 0 1 ${n(r1)} ${n(r1)} V ${n(
+      `<path d="M 0 ${n(baseY + deckH)} H ${n(shellW)} V ${n(
         baseY + baseH - r2,
       )} a ${n(r2)} ${n(r2)} 0 0 1 ${n(-r2)} ${n(r2)} H ${n(r2)} a ${n(r2)} ${n(r2)} 0 0 1 ${n(-r2)} ${n(
         -r2,
-      )} V ${n(baseY + r1)} a ${n(r1)} ${n(r1)} 0 0 1 ${n(r1)} ${n(-r1)} Z" fill="url(#${uid}baseShade)"/>`,
+      )} Z" fill="url(#${uid}baseShade)"/>`,
       // The recess you put a thumb in to lift the lid. It was filled lighter
       // than the base, which made it read as a patch stuck on the front; a
       // recess is a hollow, so it takes the shadow it would actually have.
-      `<rect x="${n((shellW - 120 * k) / 2)}" y="${n(baseY)}" width="${n(120 * k)}" height="${n(
+      `<rect x="${n((shellW - 120 * k) / 2)}" y="${n(baseY + deckH)}" width="${n(120 * k)}" height="${n(
         10 * k,
       )}" rx="${n(5 * k)}" fill="${mix(c.chassisDark, "#000000", 0.25)}" fill-opacity="0.38"/>`,
       // and the light catching its lower lip.
-      `<path d="M ${n((shellW - 120 * k) / 2 + 8 * k)} ${n(baseY + 10 * k)} h ${n(104 * k)}" stroke="${mix(
+      `<path d="M ${n((shellW - 120 * k) / 2 + 8 * k)} ${n(baseY + deckH + 10 * k)} h ${n(104 * k)}" stroke="${mix(
         c.chassis,
         "#FFFFFF",
         0.4,
@@ -1577,6 +1691,285 @@ function deviceShell(snippet: Snippet, m: Metrics, uid: string): { defs: string;
         1.5 * k,
       )}" fill="${mix(c.chassisDark, "#000000", 0.55)}" fill-opacity="0.6"/>`,
     );
+  }
+
+  /*
+   * The monitor: a panel, a column and a foot.
+   *
+   * Simpler than the laptop on purpose. A desk display is an even bezel with
+   * no chin and no hinge, so there is nothing here to get wrong except the
+   * proportions — and the proportions are the whole of what makes it read as a
+   * monitor rather than as a window with a grey border.
+   *
+   * The stand is drawn first and the panel over it, which is what `overlap`
+   * in MONITOR_STAND buys: the top of the column disappears behind the body
+   * instead of meeting it on a shared edge.
+   */
+  const s = standFor(spec);
+  if (s) {
+    const ring = Math.max(1, 1.5 * k);
+    const neckW = screenW * s.neckWidth;
+    const neckH = screenW * s.neckHeight;
+    const footW = screenW * s.footWidth;
+    const footH = screenW * s.footHeight;
+    const footR = screenW * s.footRadius;
+    const cx = shellW / 2;
+    const neckY = lidH - screenW * s.overlap;
+    const flareY = neckY + neckH * s.flareAt;
+    const baseY = neckY + neckH;
+    const nHalf = neckW / 2;
+    // The column's half-width where it meets the foot, which is the same as at
+    // the top unless the stand tapers.
+    const bHalf = (screenW * (s.neckWidthBottom ?? s.neckWidth)) / 2;
+    const fHalf = footW / 2;
+    const topH = footH * s.footTop;
+    const inset = footW * s.footInset;
+    // A disc is measured from its own centre line, which is where the flare
+    // lands, so half of its face sits above that line and the side below it.
+    const discRy = footH * s.footTop;
+    const frontH = footH * (1 - s.footTop);
+
+    /*
+     * The stand, in one path: a column that sweeps out into its foot.
+     *
+     * The sweep is two quadratics whose control point sits at the corner the
+     * curve is cutting — the standard way to round a join, and here it draws
+     * the concave flare every monitor arm has where it meets its base. Drawn
+     * as two rectangles instead, which is what this was, the join is a step
+     * and the whole thing reads as stacked blocks.
+     */
+    /*
+     * Where the flare lands, and how it beds into the plate.
+     *
+     * On a slab the column meets a flat top face, so its bottom is a straight
+     * line and lands at the plate's own width — where it is invisible, because
+     * the face begins at exactly that line. On a disc it lands short of the
+     * plate's edge and its bottom is an arc of the column's own footprint,
+     * bulging towards the viewer the way a circle resting on a surface does.
+     * Drawn flat to full width instead, which is how this started, the column
+     * cut a visible chord across the round plate.
+     */
+    const gHalf = s.flareWidth ? (screenW * s.flareWidth) / 2 : fHalf;
+    const bedRy = s.footShape === "disc" ? discRy * (gHalf / fHalf) : 0;
+    const bed =
+      bedRy > 0
+        ? `A ${n(gHalf)} ${n(bedRy)} 0 0 0 ${n(cx + gHalf)} ${n(baseY)}`
+        : `H ${n(cx + gHalf)}`;
+
+    const stand =
+      `M ${n(cx - nHalf)} ${n(neckY)} L ${n(cx - bHalf)} ${n(flareY)} ` +
+      `Q ${n(cx - bHalf)} ${n(baseY)} ${n(cx - gHalf)} ${n(baseY)} ` +
+      `${bed} ` +
+      `Q ${n(cx + bHalf)} ${n(baseY)} ${n(cx + bHalf)} ${n(flareY)} ` +
+      `L ${n(cx + nHalf)} ${n(neckY)} Z`;
+
+    /*
+     * Darker than the body it hangs off.
+     *
+     * The finish names the colour of the *panel*, and a stand painted the same
+     * silver was the brightest thing in the picture — a white column with the
+     * screenshot balanced on top. Real aluminium below a lit display is in its
+     * own shadow. Everything here is mixed well down towards black, and the
+     * highlight is a narrow stripe left of centre rather than a broad face.
+     */
+    const lit = mix(c.chassis, "#000000", 0.3);
+    const mid = mix(c.chassisEdge, "#000000", 0.42);
+    const deep = mix(c.chassisDark, "#000000", 0.55);
+
+    defs.push(
+      // Across the column, not down it: a round-backed extrusion seen head on
+      // is bright along one stripe and falls away to both edges.
+      `<linearGradient id="${uid}neck" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${deep}"/><stop offset="0.3" stop-color="${lit}"/><stop offset="0.62" stop-color="${mid}"/><stop offset="1" stop-color="${mix(
+        c.chassisDark,
+        "#000000",
+        0.72,
+      )}"/></linearGradient>`,
+      // The top face catches the room; the front face is in the base's own
+      // shadow and is the darkest thing in the picture after the panel.
+      `<linearGradient id="${uid}footTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(
+        c.chassisDark,
+        "#000000",
+        0.5,
+      )}"/><stop offset="1" stop-color="${lit}"/></linearGradient>`,
+      `<linearGradient id="${uid}footFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mid}"/><stop offset="1" stop-color="${mix(
+        c.chassisDark,
+        "#000000",
+        0.75,
+      )}"/></linearGradient>`,
+      // The post is redrawn over its own cast shadow, clipped to itself, so
+      // the shadow lands on the base and not up the column.
+      `<clipPath id="${uid}clipPost"><path d="${stand}"/></clipPath>`,
+      `<filter id="${uid}standBlur" x="-50%" y="-80%" width="200%" height="260%"><feGaussianBlur stdDeviation="${n(
+        Math.max(1.2, topH * 0.34),
+      )}"/></filter>`,
+    );
+
+    under.push(
+      /*
+       * The foot, as two planes rather than one bar.
+       *
+       * `topH` is the top surface, seen at the shallow angle anything on a
+       * desk is seen at, so it is drawn as a trapezoid narrowing towards the
+       * back. `frontH` is the front edge, seen straight on, so it is a plain
+       * rounded strip. The line where they meet is the whole of the depth:
+       * without it the base is a sticker, and the post standing on it is a
+       * lolly stick, which is exactly what this looked like.
+       */
+      ...(s.footShape === "disc"
+        ? [
+            // A shallow plate seen almost edge-on: an ellipse for the face,
+            // and the strip between that ellipse and a copy of it dropped by
+            // the plate's thickness for the side. The same two shapes anything
+            // cylindrical is drawn with.
+            `<ellipse cx="${n(cx)}" cy="${n(baseY)}" rx="${n(fHalf)}" ry="${n(
+              discRy,
+            )}" fill="url(#${uid}footTop)"/>`,
+            `<path d="M ${n(cx - fHalf)} ${n(baseY)} A ${n(fHalf)} ${n(discRy)} 0 0 0 ${n(
+              cx + fHalf,
+            )} ${n(baseY)} V ${n(baseY + frontH)} A ${n(fHalf)} ${n(discRy)} 0 0 1 ${n(cx - fHalf)} ${n(
+              baseY + frontH,
+            )} Z" fill="url(#${uid}footFront)"/>`,
+            // The lit rim along the plate's leading edge.
+            `<path d="M ${n(cx - fHalf)} ${n(baseY)} A ${n(fHalf)} ${n(discRy)} 0 0 0 ${n(cx + fHalf)} ${n(
+              baseY,
+            )}" fill="none" stroke="${mix(lit, "#FFFFFF", 0.3)}" stroke-opacity="0.5" stroke-width="${n(
+              Math.max(0.7, k * 0.8),
+            )}"/>`,
+          ]
+        : [
+            // A rectangular plate: a trapezoid for the top surface, narrowing
+            // towards the back, and a straight strip for the front edge.
+            `<path d="M ${n(cx - fHalf + inset)} ${n(baseY)} H ${n(cx + fHalf - inset)} L ${n(
+              cx + fHalf,
+            )} ${n(baseY + topH)} H ${n(cx - fHalf)} Z" fill="url(#${uid}footTop)"/>`,
+            `<path d="M ${n(cx - fHalf)} ${n(baseY + topH)} H ${n(cx + fHalf)} V ${n(
+              baseY + footH - footR,
+            )} a ${n(footR)} ${n(footR)} 0 0 1 ${n(-footR)} ${n(footR)} H ${n(
+              cx - fHalf + footR,
+            )} a ${n(footR)} ${n(footR)} 0 0 1 ${n(-footR)} ${n(-footR)} Z" fill="url(#${uid}footFront)"/>`,
+            // The lit edge between the two planes. One pixel, and it is the
+            // difference between a slab and a drawing of one.
+            `<path d="M ${n(cx - fHalf + footR)} ${n(baseY + topH)} H ${n(cx + fHalf - footR)}" stroke="${mix(
+              lit,
+              "#FFFFFF",
+              0.25,
+            )}" stroke-opacity="0.55" stroke-width="${n(Math.max(0.7, k * 0.8))}" stroke-linecap="round"/>`,
+          ]),
+      // The post, over the base, so the join is a post standing on a surface
+      // rather than two shapes meeting at an edge.
+      `<path d="${stand}" fill="url(#${uid}neck)"/>`,
+      /*
+       * The shadow the post drops onto the top face.
+       *
+       * Blurred, and much fainter than it first was. A hard ellipse at a third
+       * opacity did not read as a shadow at all — it read as a hole cut in the
+       * base, because a shadow with a crisp edge on a surface this close to
+       * the thing casting it is not something the eye has ever seen.
+       */
+      `<ellipse cx="${n(cx)}" cy="${n(baseY + topH * 0.6)}" rx="${n(Math.max(bHalf, gHalf * 0.9) * 1.35)}" ry="${n(
+        topH * 0.62,
+      )}" fill="#000000" fill-opacity="0.26" filter="url(#${uid}standBlur)"/>`,
+      `<path d="${stand}" fill="url(#${uid}neck)" clip-path="url(#${uid}clipPost)"/>`,
+      // The dark line where the foot meets the surface, the same note the
+      // laptop base ends on. It follows the plate's own leading edge, so on a
+      // disc it is a curve and on a slab it is a rule.
+      s.footShape === "disc"
+        ? `<path d="M ${n(cx - fHalf + 1)} ${n(baseY + frontH)} A ${n(fHalf)} ${n(discRy)} 0 0 0 ${n(
+            cx + fHalf - 1,
+          )} ${n(baseY + frontH)}" fill="none" stroke="#000000" stroke-opacity="0.5" stroke-width="${n(
+            Math.max(1, k),
+          )}"/>`
+        : `<rect x="${n(cx - fHalf + footR)}" y="${n(baseY + footH - Math.max(1, k))}" width="${n(
+            footW - footR * 2,
+          )}" height="${n(Math.max(1, k))}" fill="#000000" fill-opacity="0.55"/>`,
+      /*
+       * The panel, in three layers rather than one.
+       *
+       * A monitor's front is not a single black slab. There is a chassis
+       * frame in whatever the body is finished in, a black mask belonging to
+       * the panel inside that, and the glass inside that again — and the two
+       * joins are what give the thing depth. Drawn as one rectangle with a
+       * hairline round it, which is what this was, it reads as a border on a
+       * div: correct proportions, no material.
+       */
+      `<rect x="${n(lidX)}" y="0" width="${n(lidW)}" height="${n(lidH)}" rx="${n(bodyR)}" fill="url(#${uid}body)"/>`,
+      // The outer frame, catching light along the top and losing it at the
+      // bottom, which is where a lit room puts it.
+      `<rect x="${n(lidX + ring / 2)}" y="${n(ring / 2)}" width="${n(lidW - ring)}" height="${n(
+        lidH - ring,
+      )}" rx="${n(Math.max(0, bodyR - ring / 2))}" fill="none" stroke="url(#${uid}rim)" stroke-width="${n(ring)}"/>`,
+      // The panel's own black mask, set in from the chassis.
+      `<rect x="${n(m.windowInShellX - 3.2 * k)}" y="${n(m.windowInShellY - 3.2 * k)}" width="${n(
+        screenW + 6.4 * k,
+      )}" height="${n(m.windowH + 6.4 * k)}" rx="${n(6 * k)}" fill="${mix(c.panel, "#000000", 0.45)}"/>`,
+      // The hairline where the mask meets the glass. Half a pixel of light is
+      // the whole difference between a screen set into something and a
+      // rectangle painted on it.
+      `<rect x="${n(m.windowInShellX - 1 * k)}" y="${n(m.windowInShellY - 1 * k)}" width="${n(
+        screenW + 2 * k,
+      )}" height="${n(m.windowH + 2 * k)}" rx="${n(4 * k)}" fill="none" stroke="${mix(
+        c.panel,
+        "#FFFFFF",
+        0.14,
+      )}" stroke-width="${n(Math.max(0.6, k * 0.7))}"/>`,
+    );
+
+    defs.push(
+      // The body: a shade lighter at the top than at the bottom.
+      `<linearGradient id="${uid}body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(
+        c.panel,
+        "#FFFFFF",
+        0.09,
+      )}"/><stop offset="0.5" stop-color="${c.panel}"/><stop offset="1" stop-color="${mix(
+        c.panel,
+        "#000000",
+        0.3,
+      )}"/></linearGradient>`,
+      // The frame: the finish, brightest along the top edge.
+      `<linearGradient id="${uid}rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(
+        c.chassisEdge,
+        "#FFFFFF",
+        0.25,
+      )}"/><stop offset="0.45" stop-color="${c.chassisEdge}"/><stop offset="1" stop-color="${mix(
+        c.chassisDark,
+        "#000000",
+        0.4,
+      )}"/></linearGradient>`,
+    );
+
+    /*
+     * What is in the bezel, which is most of what tells the three apart.
+     *
+     * A camera over the screen and a power light under it are the two things
+     * a monitor's front can have, and which it has says what kind of monitor
+     * it is. Drawing a camera on all three made them one monitor at three
+     * sizes.
+     */
+    if (spec.bezelMark === "camera") {
+      const camR = Math.max(0.8, 1.2 * k);
+      over.push(
+        `<circle cx="${n(cx)}" cy="${n(m.windowInShellY / 2)}" r="${n(camR)}" fill="${mix(
+          c.panel,
+          "#FFFFFF",
+          0.3,
+        )}"/>`,
+        `<circle cx="${n(cx)}" cy="${n(m.windowInShellY / 2)}" r="${n(camR * 0.45)}" fill="${mix(
+          c.panel,
+          "#4C6FA5",
+          0.45,
+        )}"/>`,
+      );
+    } else if (spec.bezelMark === "power-led") {
+      // Off-centre, because that is where it is: beside the power button on
+      // the right of the chin, not centred like a logo.
+      const ledR = Math.max(0.7, 1.1 * k);
+      const ledY = lidH - m.bezel.bottom / 2;
+      over.push(
+        `<circle cx="${n(lidX + lidW - m.bezel.side - 14 * k)}" cy="${n(ledY)}" r="${n(
+          ledR,
+        )}" fill="#9BE8B8" fill-opacity="0.55"/>`,
+      );
+    }
   }
 
   return { defs: defs.join(""), under: under.join(""), over: over.join("") };

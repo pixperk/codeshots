@@ -345,23 +345,41 @@
      * room only where there is room to take.
      */
     max-width: min(1680px, 76vw);
-    border-radius: 16px;
-    /*
-     * A hairline, which is the whole trick Linear's shot uses: without it a
-     * dark picture on a dark page has no edge and reads as a hole rather than
-     * as an object. With it, the same picture reads as a pane of glass lying
-     * on the page.
-     */
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--color-chalk) 9%, transparent),
-      0 40px 90px -40px rgb(0 0 0 / 0.9);
     overflow: hidden;
     /*
-     * The bottom dissolves rather than ending on a line. The fold is what
-     * crops this, and a hard edge exactly at the fold reads as the page
-     * stopping; a gradient reads as the page continuing.
+     * All four edges dissolve. The shot has no border at all.
+     *
+     * Three attempts are worth recording, because each one looked finished.
+     *
+     * It began as a `to bottom` fade with a hairline ring, on the Linear
+     * reasoning that a dark picture on a dark page needs an edge or it reads
+     * as a hole. That released the bottom and nothing else, so the picture
+     * ended in two vertical walls of wallpaper stopping dead against the page.
+     * Then it became a radial anchored at the top, which releases the bottom
+     * corners too — better, and still wrong, because a radial is fully opaque
+     * across the middle of the element. Scroll until that middle fills the
+     * screen, which is most of the time anyone spends looking at this, and the
+     * sides are hard edges again with no top or bottom in view to explain
+     * them. It stops reading as a picture and starts reading as a stripe.
+     *
+     * So every edge fades, unconditionally, and the ring is gone with them.
+     * The window inside sits about a tenth of the width in from each side and
+     * a little less from the top, so the fades eat wallpaper and never touch
+     * the editor. The three layers are composited with `intersect`, which
+     * takes the lesser of them: sides at every height, top at every width, and
+     * the bottom still on the radial's own curve so it goes soonest.
+     *
+     * The hole the ring was there to prevent does not open up, because the
+     * thing that actually separates the shot from the page is its wallpaper
+     * being lighter than the page — and that survives a fade. An edge was
+     * never doing the work.
      */
-    mask-image: linear-gradient(to bottom, #000 72%, rgb(0 0 0 / 0.5) 90%, transparent 100%);
+    mask-image:
+      linear-gradient(to right, transparent 0, #000 7%, #000 93%, transparent 100%),
+      linear-gradient(to bottom, transparent 0, #000 6%, #000 100%),
+      radial-gradient(135% 94% at 50% 10%, #000 0 60%, rgb(0 0 0 / 0.5) 85%, transparent 100%);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
   }
 
   /* The one accent: a rule drawn under a word, the way a proofreader marks. */

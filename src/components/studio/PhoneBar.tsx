@@ -5,7 +5,7 @@ import { SnippetCanvas } from "@/components/SnippetCanvas";
 import { DEFAULT_SNIPPET, PRESETS, type Pane, type Snippet, newPane } from "@/lib/snippet";
 
 /**
- * The studio's phone edition: pick a look, copy the picture, done.
+ * The studio's phone edition: take the picture away, pick a look, done.
  *
  * A phone gets a deliberately smaller product rather than the same one
  * squeezed. The desktop rail is six tabs and several dozen controls; on a
@@ -18,17 +18,23 @@ import { DEFAULT_SNIPPET, PRESETS, type Pane, type Snippet, newPane } from "@/li
  * the whole time. Everything else is named honestly as living on a desktop,
  * because telling somebody a control exists elsewhere is kinder than hiding
  * it and kinder than giving them a version they cannot use.
+ *
+ * Above them sit the two things a phone cannot do without. Save was a
+ * desktop-only button for its whole life, which left a phone able to make a
+ * picture and unable to keep one — the only ways out were the clipboard and a
+ * link, and neither of those is a file in your camera roll.
  */
 
 const PREVIEW = `export function sum(xs: number[]) {
   return xs.reduce((a, b) => a + b, 0);
 }`;
 
-export function PhonePresets({
+export function PhoneBar({
   snippet,
   update,
   updatePane,
   onFormat,
+  onSave,
   tool,
   busy,
 }: {
@@ -36,6 +42,7 @@ export function PhonePresets({
   update: (patch: Partial<Snippet>) => void;
   updatePane: (paneId: string, patch: Partial<Pane>) => void;
   onFormat: () => void;
+  onSave: () => void;
   /** The formatter that parses the current language, if any. */
   tool: string | undefined;
   busy: string | null;
@@ -57,21 +64,34 @@ export function PhonePresets({
   return (
     <div className="shrink-0 border-stage-rule border-t bg-stage lg:hidden">
       {/*
-       * Format sits here rather than in the header.
+       * Save and Format sit here rather than in the header.
        *
        * On a phone the header has room for a wordmark and one loud button, and
-       * that button is Copy. Format belongs next to the picture it changes and
-       * under a thumb, and naming the tool it will run is the difference
-       * between a button somebody presses and one they wonder about.
+       * that button is Copy. These two belong next to the picture they act on
+       * and under a thumb — and naming the tool Format will run is the
+       * difference between a button somebody presses and one they wonder
+       * about.
+       *
+       * Save goes first because it is the one that was missing. On a phone it
+       * opens the share sheet, where Save Image puts the picture in the camera
+       * roll; everywhere else it downloads, exactly as it always did.
        */}
       <div className="flex items-center gap-2 px-4 pt-3 pb-2.5 sm:hidden">
         <button
           type="button"
+          onClick={onSave}
+          disabled={busy !== null}
+          className="shrink-0 cursor-pointer rounded-lg border border-stage-rule bg-stage-raised px-3.5 py-2.5 text-[13.5px] font-medium text-stage-ink transition-colors active:bg-stage-rule/40 disabled:opacity-40"
+        >
+          {busy === "Exporting" ? "Saving…" : "Save image"}
+        </button>
+        <button
+          type="button"
           onClick={onFormat}
           disabled={!tool || busy !== null}
-          className="flex-1 cursor-pointer rounded-lg border border-stage-rule bg-stage-raised px-3 py-2.5 text-[13.5px] font-medium text-stage-ink transition-colors active:bg-stage-rule/40 disabled:opacity-40"
+          className="min-w-0 flex-1 cursor-pointer truncate rounded-lg border border-stage-rule bg-stage-raised px-3 py-2.5 text-[13.5px] font-medium text-stage-ink transition-colors active:bg-stage-rule/40 disabled:opacity-40"
         >
-          {busy === "Formatting" ? "Formatting…" : tool ? `Format with ${tool}` : "No formatter for this language"}
+          {busy === "Formatting" ? "Formatting…" : tool ? `Format with ${tool}` : "No formatter here"}
         </button>
       </div>
 

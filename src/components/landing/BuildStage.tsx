@@ -61,17 +61,38 @@ const BASE: Snippet = {
   panes: [newPane({ lang: "tsx", title: "useDebounced.ts", ghostTabs: ["useEvent.ts", "index.ts"], code: CODE })],
 };
 
+/**
+ * How long one beat holds, as a fraction of the viewport's height.
+ *
+ * The sentinels used to be a quarter of the track each, which sounds even and
+ * is not. The track is four screens tall and the pin holds one of them, so the
+ * pin is stuck for three screens of scrolling — and dividing *four* screens
+ * into quarters against a band at the middle of the viewport gave the first
+ * and last beats 270 pixels each while the middle two got 720. The opening
+ * card went past in a third of the time the others held for, which is the kind
+ * of unevenness you feel without being able to name.
+ *
+ * So a beat's hold is stated once, here, in the same unit the pin is measured
+ * in, and both the track and the sentinels are derived from it.
+ */
+const HOLD = 55;
+
 /** Four beats: bare code, a window, the whole editor, the finished export. */
 /**
- * `fill` makes a beat cover the box rather than fit inside it.
+ * `fill` makes a beat cover the box, and frames it as a picture.
  *
  * Only the last one needs it, and it needs it for a reason worth writing down:
  * it is the only beat whose snippet has a canvas of its own. Fitted inside the
  * box like the others, its canvas was letterboxed and the page's own black
  * showed around it — two backgrounds, nested, with a visible seam between
- * them. Covering the box means the only background on screen is the one the
- * beat is about. The crop falls in the canvas padding, which is generous
- * enough that nothing of the window is lost.
+ * them.
+ *
+ * Covering the box fixed that and introduced its own problem: a canvas cut off
+ * square at the edge of an invisible box is a hard-edged rectangle that
+ * appears out of nowhere, and the four straight lines where it stops are the
+ * most conspicuous thing on the page. A radius and a shadow are what make the
+ * difference between a torn edge and a photograph — which is the one thing
+ * this beat is trying to say it is.
  */
 const BEATS: Array<{ snippet: Snippet; title: string; body: string; fill?: boolean }> = [
   {
@@ -231,10 +252,18 @@ export function BuildStage() {
 
   return (
     <section className="stage" aria-label="How a snippet is built">
-      {/* The track is four screens tall; the pin holds one screen of it. */}
-      <div className="stage-track relative h-[320vh]">
-        {/* One band per beat, each covering its share of the track. They draw
-            nothing; they exist to be crossed. */}
+      {/* The pin holds one screen; each beat adds its own hold on top. */}
+      <div className="stage-track relative" style={{ height: `${BEATS.length * HOLD + 100}vh` }}>
+        {/*
+         * One band per beat, each holding for exactly as long as the next.
+         * They draw nothing; they exist to be crossed.
+         *
+         * The half-viewport offset is the observer's band, which sits across
+         * the middle of the screen: a sentinel starting at the very top of the
+         * track is already half a screen past that band before the pin has
+         * even stuck. Adding it back is what makes the first beat hold for as
+         * long as the other three.
+         */}
         {BEATS.map((beat, i) => (
           <div
             key={`mark-${beat.title}`}
@@ -243,7 +272,7 @@ export function BuildStage() {
             }}
             aria-hidden
             className="pointer-events-none absolute inset-x-0"
-            style={{ top: `${(i * 100) / BEATS.length}%`, height: `${100 / BEATS.length}%` }}
+            style={{ top: `${i * HOLD + 50}vh`, height: `${HOLD}vh` }}
           />
         ))}
 
@@ -259,7 +288,15 @@ export function BuildStage() {
                     hosts.current[i] = el;
                   }}
                   data-active={i === active}
-                  className="beat absolute inset-0 flex min-w-0 items-center justify-center"
+                  className={`beat absolute inset-0 flex min-w-0 items-center justify-center ${
+                    beat.fill
+                      ? // The one beat that fills its box is the one that needs
+                        // an edge of its own. `overflow-hidden` is what the
+                        // radius actually acts on, since the picture inside is
+                        // an SVG covering the whole box.
+                        "overflow-hidden rounded-[14px] shadow-[0_24px_70px_-20px_rgba(0,0,0,0.75)]"
+                      : ""
+                  }`}
                 />
               ))}
               {!ready ? <div className="absolute inset-0 animate-pulse rounded-xl bg-ink" aria-hidden /> : null}

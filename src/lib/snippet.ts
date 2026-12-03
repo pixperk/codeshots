@@ -248,7 +248,17 @@ export const DEFAULT_SNIPPET: Snippet = {
   branch: "main",
 
   device: "none",
-  shell: "silver",
+  /*
+   * Graphite, not silver.
+   *
+   * Every canvas this tool ships is dark, and a near-white body on a dark
+   * canvas is the brightest object in the picture — so the first thing anybody
+   * saw when they turned a device on was the case, not their code. A dark
+   * finish puts the screen back in charge, and the pale ones are still one tap
+   * away for anyone who wants a laptop that looks like it is sitting in a
+   * showroom.
+   */
+  shell: "graphite",
   url: "localhost:3000",
   tilt: "flat",
   rotate: 0,
@@ -368,11 +378,23 @@ export function forDevice(snippet: Snippet): Snippet {
  * A name with no extension at all is left exactly as it is: `Dockerfile` and
  * `Makefile` are whole names, not stems waiting for a suffix.
  */
-export function forLanguage(pane: Pane, lang: string): Partial<Pane> {
+/**
+ * `fresh` keeps nothing of the old name.
+ *
+ * The stem rule above is right when somebody picks a language from the rail —
+ * they still have the file they had, in another language, and `api.ts`
+ * becoming `api.py` is what they meant. It is wrong when the language was
+ * *detected*, because then the code in the pane is not the code the name was
+ * given to. Paste Zig over the JavaScript sample and the stem rule produces
+ * `slug.zig`: a stem from a file that no longer exists, attached to an
+ * extension from a file nobody has named. `main.zig` claims less and is true.
+ */
+export function forLanguage(pane: Pane, lang: string, options?: { fresh?: boolean }): Partial<Pane> {
   const ext = extensionFor(lang);
-  const patch: Partial<Pane> = { lang, title: retitle(pane.title, ext, lang) };
+  const title = options?.fresh ? defaultFilename(lang) : retitle(pane.title, ext, lang);
+  const patch: Partial<Pane> = { lang, title };
   if (pane.ghostTabs.length) {
-    patch.ghostTabs = pane.ghostTabs.map((t) => retitle(t, ext, lang));
+    patch.ghostTabs = options?.fresh ? [] : pane.ghostTabs.map((t) => retitle(t, ext, lang));
   }
   return patch;
 }
@@ -518,7 +540,7 @@ function base(over: Partial<Snippet>): Partial<Snippet> {
     fontSize: 14,
     lineHeight: 1.6,
     device: "none",
-    shell: "silver",
+    shell: "graphite",
     tilt: "flat",
     rotate: 0,
     reflection: 0,

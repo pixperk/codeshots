@@ -7,6 +7,7 @@ import {
   device as deviceSpec,
   laptopBaseHeight,
   laptopBaseOverhang,
+  monitorStandHeight,
   screenFor,
   transformedBounds,
 } from "../frames";
@@ -671,18 +672,22 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
   // the window wider than this, never narrower.
   areaW = Math.max(areaW, chromeMinWidth(snippet, fs) - chromeW);
 
-  // A screen with a safe area puts its content at the top of it. Centring the
-  // code in a screen twice as tall as the snippet leaves a void above and
-  // below and reads as a bug; a phone showing a short file shows it from the
-  // top, like every other phone.
-  // A phone stays top-aligned. The emptiness a short file used to leave below
-  // it is dealt with where it comes from — `screenFor` lets the screen itself
-  // be shorter — rather than by pushing the code down the screen, which only
-  // moves the gap to above line one, where it looks like a failure to render.
-  const centreY =
-    safe || spec.screenRatio === null
-      ? 0
-      : Math.max(0, Math.round((areaH - topInset - naturalAreaH) / 2));
+  /*
+   * Every device top-aligns its code. None of them centres it.
+   *
+   * Laptops and monitors used to centre, on the reasoning that code pinned to
+   * the top-left of a screen much taller than the snippet reads as a mistake.
+   * That reasoning was wrong, and looking at a monitor is what shows it: a
+   * real editor on a real screen starts at the top left, always, and a file
+   * that does not fill the window leaves its space at the bottom. Centring
+   * swaps one empty band for two, and puts one of them *above* line one —
+   * which does not look like a short file, it looks like the first lines
+   * failed to draw.
+   *
+   * The emptiness a short file leaves is dealt with where it comes from:
+   * `screenFor` lets the screen itself be no taller than it has to be.
+   */
+  const centreY = 0;
 
   // The inset moves the whole editor box, not just the code inside it. Moving
   // only the code left the tab strip at the very top of the display, directly
@@ -747,8 +752,15 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
   const lidW = windowW + bezel.side * 2;
   const lidH = windowH + bezel.top + bezel.bottom;
 
-  // The laptop base is wider than the lid and sits under it.
-  const baseH = snippet.device === "laptop" ? laptopBaseHeight(windowW) : 0;
+  /*
+   * What hangs below the body, and how far the body is outgrown sideways.
+   *
+   * A laptop has both: its base is taller than the lid's bottom edge and wider
+   * than the lid. A monitor has only the first — its stand is a column
+   * narrower than the panel, so there is nothing to overhang.
+   */
+  const baseH =
+    snippet.device === "laptop" ? laptopBaseHeight(windowW) : monitorStandHeight(spec, windowW);
   const overhang = snippet.device === "laptop" ? laptopBaseOverhang(lidW) : 0;
 
   // The shadow and the reflection both need bare canvas to fall on, so the

@@ -199,3 +199,55 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   }
 }
+
+export type SaveOutcome = "shared" | "downloaded" | "cancelled";
+
+/**
+ * Put the finished picture somewhere the person can keep it.
+ *
+ * On a desktop that means a download, and `downloadBlob` has always been the
+ * whole story. On a phone it is not: a downloaded file on iOS lands in Files,
+ * not in Photos, and getting it from there into the message somebody is
+ * writing is several steps in two apps. The share sheet is the route the
+ * platform actually provides — Save Image, Messages, Mail, AirDrop, all in one
+ * tap — so where it accepts a file, that is what this hands it.
+ *
+ * `canShare` is checked with the real file rather than for the method's
+ * existence: desktop Chrome and Safari both have `navigator.share`, and both
+ * refuse files, so asking the wrong question sends a laptop into a sheet it
+ * cannot open.
+ *
+ * Cancelling the sheet is reported as cancelling, not as failing. It is the
+ * commonest thing to do with a share sheet you opened by mistake, and the one
+ * thing that must not then also download a file.
+ */
+export async function saveImage(blob: Blob, filename: string): Promise<SaveOutcome> {
+  const file = new File([blob], filename, { type: blob.type });
+
+  /*
+   * The sheet is for fingers only.
+   *
+   * macOS Safari supports `navigator.share` with files too, so checking
+   * `canShare` alone sent a laptop into a share sheet when the person had
+   * asked for a file — and a download is not merely acceptable on a desktop,
+   * it is the thing they meant. A pointer-coarse check is the honest question:
+   * is a saved file hard to get at from here. On a phone it is, on a desk it
+   * is not.
+   */
+  const touch = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+
+  if (touch && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return "shared";
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return "cancelled";
+      // Anything else — no transient activation left, no handler for the type
+      // — is the sheet failing, not the person declining. The file is still
+      // wanted, so fall through to the download that always works.
+    }
+  }
+
+  downloadBlob(blob, filename);
+  return "downloaded";
+}

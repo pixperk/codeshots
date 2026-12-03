@@ -10,6 +10,7 @@ import {
 import { MONO_FONTS, monoFont } from "@/lib/fonts";
 import {
   DEVICES,
+  type Device,
   SHELLS,
   SHELL_LABELS,
   SHELL_ORDER,
@@ -530,21 +531,88 @@ function LookPanel({ snippet, update, say }: RailProps) {
  * panel nobody can see the end of is a panel whose later controls may as well
  * not exist.
  */
+/**
+ * The models in each family, in the order the Model control offers them.
+ *
+ * Two phones listed as "Phone" and "Phone, flat edge" was a distinction nobody
+ * could act on, and three monitors listed separately would be worse. A family
+ * takes one line in the Device list and names its members underneath.
+ */
+const FAMILIES = new Map<string, Device[]>();
+for (const d of DEVICES) {
+  if (!d.family) continue;
+  FAMILIES.set(d.family, [...(FAMILIES.get(d.family) ?? []), d]);
+}
+
+/** The member that stands for its family in the Device list. */
+const HEAD_OF: Record<string, string> = Object.fromEntries(
+  [...FAMILIES.values()].flatMap((members) => members.map((d) => [d.id, members[0].id])),
+);
+
+/** One entry per thing you can pick: a family collapses to its first member. */
+const DEVICE_CHOICES = DEVICES.filter((d) => !d.family || HEAD_OF[d.id] === d.id);
+
+/**
+ * Which list entry a device shows as selected.
+ *
+ * Choosing the Pixel leaves `snippet.device` on `phone-wide`, which is not a
+ * value the collapsed list has — and a listbox handed a value it does not know
+ * shows nothing selected, which is how the picker came to look as though it
+ * had defaulted to something nobody chose. Every member maps to the entry that
+ * stands for it.
+ */
+const DEVICE_CHOICE: Record<string, string> = Object.fromEntries(
+  DEVICES.map((d) => [d.id, HEAD_OF[d.id] ?? d.id]),
+);
+
+/** Devices with a body you can see, and so a finish worth choosing. */
+const HAS_FINISH = new Set<string>(["laptop", ...DEVICES.filter((d) => d.family).map((d) => d.id)]);
+
 function StagePanel({ snippet, update }: RailProps) {
+  // The other models of whatever family is selected, if it has one.
+  const family = DEVICES.find((d) => d.id === snippet.device)?.family;
+  const siblings = family ? FAMILIES.get(family) : undefined;
+
   return (
     <>
       <Section title="Shell">
+        {/*
+         * The two phones are one choice here, not two.
+         *
+         * They were listed separately as "Phone" and "Phone, flat edge", which
+         * is a distinction nobody can act on: both are a tall screen in a dark
+         * body, and the difference is a corner radius and the shape of the
+         * cut-out. Picking between them meant trying one, looking, and trying
+         * the other. One entry and a named model underneath answers the
+         * question in the list.
+         */}
         <Listbox
           label="Device"
-          value={snippet.device}
+          value={DEVICE_CHOICE[snippet.device]}
           hint={DEVICES.find((d) => d.id === snippet.device)?.note}
-          options={DEVICES.map((d) => ({
+          options={DEVICE_CHOICES.map((d) => ({
             value: d.id,
             label: d.label,
             hint: d.note,
           }))}
           onChange={(device) => update({ device: device as Snippet["device"] })}
         />
+
+        {siblings ? (
+          <>
+            <Segmented
+              label="Model"
+              value={snippet.device}
+              onChange={(device) => update({ device: device as Snippet["device"] })}
+              options={siblings.map((p) => ({ value: p.id, label: p.model ?? p.label }))}
+            />
+            <p className="-mt-1.5 text-[12px] text-stage-graphite">
+              {[DEVICES.find((d) => d.id === snippet.device)?.modelNote, "No logos, no maker's marks."]
+                .filter(Boolean)
+                .join(" \u00b7 ")}
+            </p>
+          </>
+        ) : null}
 
         {snippet.device === "browser" ? (
           <TextInput
@@ -557,14 +625,13 @@ function StagePanel({ snippet, update }: RailProps) {
           />
         ) : null}
 
-        {snippet.device === "laptop" ? (
+        {/* Every device with a body has a finish. This was laptop-only, which
+            left the two phones and the monitor permanently silver with no
+            indication that the control they wanted existed at all. */}
+        {HAS_FINISH.has(snippet.device) ? (
           <>
             <Field label="Finish">
-              <div
-                role="radiogroup"
-                aria-label="Laptop finish"
-                className="flex gap-2"
-              >
+              <div role="radiogroup" aria-label="Finish" className="flex flex-wrap gap-2">
                 {SHELL_ORDER.map((id) => {
                   const selected = id === snippet.shell;
                   return (

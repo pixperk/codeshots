@@ -8,14 +8,14 @@ import { detectLanguage } from "@/lib/detect";
 import { formatCode, formatterFor, toolNameFor } from "@/lib/format";
 import { languageLabel } from "@/lib/languages";
 import { compose } from "@/lib/render/compose";
-import { copyImageToClipboard, copyText, downloadBlob, exportSnippet } from "@/lib/render/export";
+import { copyImageToClipboard, copyText, exportSnippet, saveImage } from "@/lib/render/export";
 import { type Pane, forLanguage, panesHiddenBy } from "@/lib/snippet";
 import { embedSnippetHtml, encodeSnippet, fits, studioUrl } from "@/lib/state";
 import { isCustomTheme } from "@/lib/themes";
 import { useSnippet } from "@/lib/useSnippet";
 import { Listbox } from "./Listbox";
 import { FirstRun } from "./FirstRun";
-import { PhonePresets } from "./PhonePresets";
+import { PhoneBar } from "./PhoneBar";
 import { Rail } from "./Rail";
 
 type Note = { id: number; text: string; tone: "ok" | "warn" } | null;
@@ -203,7 +203,7 @@ export function Studio() {
        */
       const switching =
         text.trim().length >= 12 && d.confidence >= 0.25 && d.lang !== "text" && d.lang !== pane.lang;
-      if (switching) Object.assign(patch, forLanguage(pane, d.lang));
+      if (switching) Object.assign(patch, forLanguage(pane, d.lang, { fresh: true }));
 
       if (Object.keys(patch).length === 0) return;
       updatePane(paneId, patch);
@@ -237,6 +237,28 @@ export function Studio() {
    * Anything already focused in a field keeps its own paste; this only takes
    * the ones that would otherwise fall on the floor.
    */
+  /**
+   * Code arriving from outside the editor, by whatever route.
+   *
+   * ⌘V on the window is one; a phone tapping "Paste from clipboard" on the
+   * first-run screen is another, and it has no clipboard *event* at all — it
+   * reads the text itself and hands it over. They do the same three things
+   * afterwards, so they share them rather than each remembering to.
+   */
+  const acceptCode = useCallback(
+    (text: string) => {
+      const pane = activePane;
+      if (!pane) return;
+      // Code arriving is the first visit ending, whichever screen it lands on.
+      s.leaveFirstRun();
+      updatePane(pane.id, { code: text }, { coalesce: false });
+      // The same second step as a paste into the box: detect the language, and
+      // drop the line marks that belonged to the code just replaced.
+      queueMicrotask(() => onPasteRef.current(text, pane.id));
+    },
+    [activePane, updatePane, s.leaveFirstRun],
+  );
+
   useEffect(() => {
     function onWindowPaste(e: ClipboardEvent) {
       const el = e.target as HTMLElement | null;
@@ -244,22 +266,15 @@ export function Studio() {
 
       const text = e.clipboardData?.getData("text/plain") ?? "";
       if (!text.trim()) return;
-
-      const pane = activePane;
-      if (!pane) return;
+      if (!activePane) return;
 
       e.preventDefault();
-      // A paste is the first visit ending, whichever screen it lands on.
-      s.leaveFirstRun();
-      updatePane(pane.id, { code: text }, { coalesce: false });
-      // The same second step as a paste into the box: detect the language, and
-      // drop the line marks that belonged to the code just replaced.
-      queueMicrotask(() => onPasteRef.current(text, pane.id));
+      acceptCode(text);
     }
 
     window.addEventListener("paste", onWindowPaste);
     return () => window.removeEventListener("paste", onWindowPaste);
-  }, [activePane, updatePane, s]);
+  }, [activePane, acceptCode]);
 
 
   /**
@@ -347,7 +362,7 @@ export function Studio() {
           continue;
         }
 
-        const patch: Partial<Pane> = { ...forLanguage(pane, lang) };
+        const patch: Partial<Pane> = { ...forLanguage(pane, lang, { fresh: true }) };
         if (attempt.changed) patch.code = attempt.code;
         updatePane(pane.id, patch, { coalesce: false });
         say(
@@ -434,8 +449,13 @@ export function Studio() {
         scale,
         transparent: snippet.background === "none",
       });
-      downloadBlob(result.blob, result.filename);
-      say(`Saved ${result.filename}, ${result.width}×${result.height}.`);
+      const where = await saveImage(result.blob, result.filename);
+      if (where === "cancelled") return;
+      say(
+        where === "shared"
+          ? `${result.filename}, ${result.width}×${result.height}. Choose Save Image to keep it.`
+          : `Saved ${result.filename}, ${result.width}×${result.height}.`,
+      );
     } catch (err) {
       say(err instanceof Error ? err.message : "Export failed.", "warn");
     } finally {
@@ -600,7 +620,7 @@ export function Studio() {
       <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
         {/* Desktop only. On a phone the rail covered half the screen with
             controls too small to aim at, and hid the picture you were
-            changing; `PhonePresets` below the canvas replaces it. */}
+            changing; `PhoneBar` below the canvas replaces it. */}
         <aside className="hidden w-full shrink-0 flex-col border-stage-rule lg:flex lg:h-auto lg:w-[320px] lg:border-r">
           <Rail
             snippet={snippet}
@@ -632,6 +652,7 @@ export function Studio() {
                   s.replace(picked);
                   s.leaveFirstRun();
                 }}
+                onText={acceptCode}
                 onDismiss={s.leaveFirstRun}
               />
             ) : hydrated ? (
@@ -655,11 +676,12 @@ export function Studio() {
           {/* The phone edition: presets under the picture, nothing that needs
               a cursor. */}
           {hydrated && !s.firstRun ? (
-            <PhonePresets
+            <PhoneBar
               snippet={snippet}
               update={update}
               updatePane={updatePane}
               onFormat={runFormat}
+              onSave={doExport}
               tool={tool}
               busy={busy}
             />

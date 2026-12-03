@@ -23,12 +23,104 @@
  * proportions do and a borrowed trademark would not.
  */
 
-export type DeviceId = "none" | "browser" | "laptop" | "phone" | "phone-wide";
+export type DeviceId =
+  | "none"
+  | "browser"
+  | "laptop"
+  | "monitor"
+  | "monitor-wide"
+  | "monitor-office"
+  | "phone"
+  | "phone-wide";
+
+/**
+ * A monitor's stand, as fractions of screen width.
+ *
+ * Every number is a fraction of the *screen* rather than of the body, so a
+ * stand keeps its proportions whatever the snippet does to the panel above it.
+ */
+export type MonitorStand = {
+  /** The column where it meets the panel. */
+  neckWidth: number;
+  /**
+   * The column where it meets the foot, if it widens on the way down.
+   *
+   * A pedestal's column is a constant width and flares only at the very
+   * bottom; an office post is a slow taper over its whole length, wider at the
+   * desk than at the panel. Leaving this out is the first case.
+   */
+  neckWidthBottom?: number;
+  neckHeight: number;
+  /** Where down the neck the flare into the foot begins, 0 at the top. */
+  flareAt: number;
+  /**
+   * How wide the flare spreads where it reaches the foot. Defaults to the
+   * foot's own width.
+   *
+   * On a round plate it must be narrower, and the reason is worth stating. The
+   * flare's bottom is a horizontal line; the plate's top face is an ellipse.
+   * Spread the flare to the plate's full width and that line becomes a chord
+   * cut across the curve — a straight edge where the column meets a round
+   * surface, which is the one thing that cannot happen in the object being
+   * drawn. The column has to land *inside* the plate, with the plate showing
+   * all round it, exactly as a real pedestal does.
+   */
+  flareWidth?: number;
+  footWidth: number;
+  footHeight: number;
+  /**
+   * How much of the foot is its top surface, 0 to 1.
+   *
+   * A base drawn as one rounded bar is a bar: there is no information in it
+   * about which way it faces, so it reads as a 2D sticker under a 2D post.
+   * Splitting it into a top face seen at a shallow angle and a front face seen
+   * straight on gives the eye the two planes it needs, and the edge between
+   * them is the only "3D" a flat drawing ever really has.
+   *
+   * A pedestal's base is a thin disc and shows almost no top; an office
+   * monitor's is a slab you could rest a phone on and shows a lot of it.
+   */
+  footTop: number;
+  /** How far the foot's back edge is inset, as a fraction of its own width. */
+  footInset: number;
+  /**
+   * What shape the foot is.
+   *
+   * `disc` is a shallow round plate seen almost edge-on, which is what a
+   * pedestal stands on — so it is drawn the way anything cylindrical is drawn,
+   * as an ellipse with a strip of side below it. `slab` is a rectangular plate
+   * with square ends, which is what a height-adjustable office post stands on.
+   *
+   * They were both slabs to begin with, and the pedestal looked like a monitor
+   * balanced on a ruler: a round column landing on a shape with corners has
+   * nowhere for the eye to resolve the join.
+   */
+  footShape: "disc" | "slab";
+  footRadius: number;
+  /** How far the neck tucks behind the panel, so the two do not share an edge. */
+  overlap: number;
+};
 
 export type Device = {
   id: DeviceId;
   label: string;
   note: string;
+  /**
+   * The machine whose proportions this shape is taken from.
+   *
+   * Named because two phones that differ only in corner radius and cut-out are
+   * indistinguishable in a dropdown that calls them "Phone" and "Phone, flat
+   * edge" — which is what they were called, and nobody could tell which was
+   * which without trying both. The names describe where the measurements come
+   * from; nothing drawn carries a logo or a maker's mark.
+   */
+  model?: string;
+  /** The detail under the model's name: the aspect, or the exact machine. */
+  modelNote?: string;
+  /** Devices sharing a family are offered as one choice plus a model picker. */
+  family?: "phone" | "monitor";
+  /** The stand drawn under a monitor. Defaults to MONITOR_STAND. */
+  stand?: MonitorStand;
   /**
    * Screen width ÷ height. The editor is stretched to fill a screen of this
    * shape. `null` means the screen is whatever the editor needs.
@@ -56,6 +148,15 @@ export type Device = {
   /** A home indicator across the bottom of the screen, as a touch device has. */
   homeBar?: boolean;
   /**
+   * What is in the bezel, which is most of what tells two monitors apart.
+   *
+   * A camera above the screen says "this is a display sold to people who take
+   * calls on it"; a power light in the chin says "this is the thing bolted to
+   * a desk in an office". Drawing a camera on all three made them one monitor
+   * at three sizes, which is the failure the models exist to avoid.
+   */
+  bezelMark?: "camera" | "power-led";
+  /**
    * Room kept clear at the top and bottom of the screen, as a fraction of
    * screen width.
    *
@@ -66,6 +167,87 @@ export type Device = {
    * the phone's safe area, and the editor starts inside it.
    */
   safe?: { top: number; bottom: number };
+};
+
+/**
+ * The 27-inch pedestal: a narrow column flaring into a flat oval foot.
+ *
+ * The first attempt took devices.css's Pro Display XDR stand literally — a
+ * 152x102 rectangle on a 624 screen — and drew it as a rectangle. It came out
+ * as a bright slab a quarter of the picture across with the display balanced
+ * on it, which is a plinth, not a stand. Two things were wrong. The fraction
+ * is measured against a narrower reference body than this 16:9 panel, so the
+ * same ratio reads much wider here; and a real stand is not a rectangle, it is
+ * a column that flares into a foot, and the flare is most of what the eye uses
+ * to tell the two apart.
+ *
+ * Apple publishes enough about the Studio Display to check the vertical
+ * against something real: 24.5in wide, 14.3in tall on a VESA mount, 18.8in on
+ * its stand. That makes the stand 4.5in, and against the 23.5in active width,
+ * 0.19 of screen width — which is `neckHeight` plus `footHeight` here.
+ */
+export const MONITOR_STAND: MonitorStand = {
+  neckWidth: 0.145,
+  neckHeight: 0.168,
+  flareAt: 0.58,
+  flareWidth: 0.25,
+  footWidth: 0.42,
+  footHeight: 0.038,
+  footTop: 0.5,
+  footInset: 0.055,
+  footShape: "disc",
+  footRadius: 0.011,
+  overlap: 0.006,
+};
+
+/**
+ * The ultrawide's stand, which is the same object against a much wider panel.
+ *
+ * A stand does not grow with the diagonal the way a panel does — a 34in
+ * ultrawide and a 27in 16:9 sit at about the same height on a desk — so every
+ * fraction here is smaller, because the thing it is divided by got bigger.
+ * Scaled from the 27-inch by the ratio of the two active widths, 23.5/31.25.
+ */
+export const MONITOR_STAND_WIDE: MonitorStand = {
+  neckWidth: 0.105,
+  neckHeight: 0.126,
+  flareAt: 0.56,
+  flareWidth: 0.19,
+  footWidth: 0.32,
+  footHeight: 0.028,
+  footTop: 0.5,
+  footInset: 0.055,
+  footShape: "disc",
+  footRadius: 0.008,
+  overlap: 0.005,
+};
+
+/**
+ * The office monitor's stand: a tapered post on a flat plate.
+ *
+ * No flare — `flareAt` at 1 means the column runs to the foot and meets it
+ * square — but not a stick either. The first version was a rectangle on a
+ * rounded bar and looked like a lolly: the post was the same width top and
+ * bottom, so nothing about it suggested it was bearing any weight, and the
+ * base was too thin to be a thing a monitor could stand on.
+ *
+ * What is actually on a desk is a column that widens as it descends, on a
+ * plate broad and thick enough to be a counterweight. So the post tapers from
+ * 0.082 at the panel to 0.125 at the desk, and the plate is nearly half the
+ * panel wide and two-thirds thicker than it was.
+ */
+export const MONITOR_STAND_POST: MonitorStand = {
+  neckWidth: 0.082,
+  neckWidthBottom: 0.125,
+  neckHeight: 0.158,
+  flareAt: 1,
+  footWidth: 0.42,
+  footHeight: 0.058,
+  footTop: 0.6,
+  footInset: 0.1,
+  footShape: "slab",
+  footRadius: 0.016,
+  overlap: 0.006,
 };
 
 export const DEVICES: Device[] = [
@@ -106,6 +288,93 @@ export const DEVICES: Device[] = [
     minScreenWidth: 560,
   },
   /*
+   * A desktop display, from devices.css's Pro Display XDR: a 624×352 screen
+   * inside a 640×368 body — an even 8px bezel on all four sides — on a 152px
+   * column of a stand.
+   *
+   * The one place this departs from the reference is the corner radius. The
+   * original is 4px on a 640px body, which at the sizes anyone exports at
+   * rounds to nothing and draws as a hard rectangle indistinguishable from the
+   * window with no device at all. 0.012 of the screen width is about 7px at
+   * reference scale: still a sharp-edged professional panel, but visibly a
+   * panel.
+   */
+  {
+    id: "monitor",
+    label: "Monitor",
+    model: "27-inch",
+    modelNote: "16:9",
+    family: "monitor",
+    stand: MONITOR_STAND,
+    note: "16:9 on a flared pedestal.",
+    bezelMark: "camera",
+    screenRatio: 16 / 9,
+    /*
+     * Thicker than devices.css's 8/624 = 0.0128, because that is the Pro
+     * Display XDR and this is the far commoner 27-inch shape. Apple's own
+     * figures for the Studio Display give a 24.5in body around a 23.5in
+     * picture — half an inch of bezel a side, which against the active width
+     * is 0.021 — and 1.1in of bezel top and bottom together, so the chin is
+     * barely heavier than the top rather than the deep lip a television has.
+     */
+    bezel: { top: 0.021, side: 0.021, bottom: 0.0234 },
+    bodyRadius: 0.012,
+    screenRadius: 0.005,
+    windowChrome: true,
+    minScreenWidth: 620,
+  },
+  /*
+   * The ultrawide, from LG's published figures for the 34WN80C: a 32.1in body
+   * around a 34in 21:9 picture, which works out to 31.25 x 13.39in of active
+   * area. So the bezel is 0.43in a side — thinner against the picture than the
+   * 27-inch's, which is why an ultrawide looks like all screen.
+   *
+   * The reason to offer it is that 21:9 is the one shape where the device
+   * changes what the snippet can be. A 16:9 panel beside a short function is
+   * mostly empty; at 21:9 two files fit side by side and look like a working
+   * desk rather than a demo.
+   */
+  {
+    id: "monitor-wide",
+    label: "Monitor",
+    model: "Ultrawide",
+    modelNote: "21:9",
+    family: "monitor",
+    stand: MONITOR_STAND_WIDE,
+    note: "21:9. Two files fit side by side.",
+    bezelMark: "power-led",
+    screenRatio: 21 / 9,
+    bezel: { top: 0.0106, side: 0.0136, bottom: 0.0128 },
+    bodyRadius: 0.008,
+    screenRadius: 0.0034,
+    windowChrome: true,
+    minScreenWidth: 780,
+  },
+  /*
+   * The one on most desks: 16:10, a visibly heavier chin, and a straight post
+   * on a plain foot rather than a sculpted pedestal.
+   *
+   * 16:10 is not a rounding of 16:9. It is four per cent more vertical, which
+   * on a screen full of code is three or four more lines, and it is the reason
+   * the shape survives in office monitors at all.
+   */
+  {
+    id: "monitor-office",
+    label: "Monitor",
+    model: "Office",
+    modelNote: "16:10",
+    family: "monitor",
+    stand: MONITOR_STAND_POST,
+    note: "16:10, so a few more lines of code.",
+    bezelMark: "power-led",
+    screenRatio: 16 / 10,
+    bezel: { top: 0.021, side: 0.021, bottom: 0.03 },
+    bodyRadius: 0.01,
+    screenRadius: 0.004,
+    windowChrome: true,
+    minScreenWidth: 600,
+  },
+  /*
    * Two phones, and they are different shapes rather than two sizes of one.
    *
    * Proportions from devices.css: the pill phone is a 428×868 body around a
@@ -121,6 +390,9 @@ export const DEVICES: Device[] = [
   {
     id: "phone",
     label: "Phone",
+    model: "iPhone",
+    modelNote: "14 Pro proportions",
+    family: "phone",
     note: "A tall screen with a pill cut out of the top. The editor goes mobile.",
     screenRatio: 390 / 830,
     bezel: { top: 0.0487, side: 0.0487, bottom: 0.0487 },
@@ -134,7 +406,10 @@ export const DEVICES: Device[] = [
   },
   {
     id: "phone-wide",
-    label: "Phone, flat edge",
+    label: "Phone",
+    model: "Pixel",
+    modelNote: "6 Pro proportions",
+    family: "phone",
     note: "Squarer corners, a slim bezel and a single camera hole.",
     screenRatio: 376 / 816,
     bezel: { top: 0.0532, side: 0.0319, bottom: 0.0691 },
@@ -216,6 +491,19 @@ export function laptopBaseHeight(screenW: number): number {
  */
 export function laptopBaseOverhang(lidW: number): number {
   return Math.round(lidW * LAPTOP_BASE.overhangRatio);
+}
+
+
+/** The stand this device uses, or none if it does not stand on anything. */
+export function standFor(d: Device): MonitorStand | undefined {
+  return d.family === "monitor" ? (d.stand ?? MONITOR_STAND) : undefined;
+}
+
+/** How tall the stand is below the panel, in px. 0 for anything without one. */
+export function monitorStandHeight(d: Device, screenW: number): number {
+  const s = standFor(d);
+  if (!s) return 0;
+  return Math.round(screenW * (s.neckHeight + s.footHeight - s.overlap));
 }
 
 
@@ -358,15 +646,22 @@ export const SHELLS: Record<string, ShellColors> = {
   black: { chassis: "#2A2C30", chassisEdge: "#1A1C1F", chassisDark: "#0E0F11", panel: "#09090A", rim: "#7C828C" },
   // Deep blue-black, the darkest finish that still reads as coloured metal.
   midnight: { chassis: "#2E3440", chassisEdge: "#232834", chassisDark: "#161A22", panel: "#06070A", rim: "#8E9AB0" },
+  // devices.css's $device-gold #F6EEDB: a warm near-white, not a yellow.
+  gold: { chassis: "#F6EEDB", chassisEdge: "#E3D6B8", chassisDark: "#C9B88E", panel: "#0D0D0D", rim: "#FFF8E8" },
+  // devices.css's $device-purple #342C3F, the only genuinely coloured body in
+  // the reference set. Dark enough to need its rim doing the separating.
+  purple: { chassis: "#4A4059", chassisEdge: "#342C3F", chassisDark: "#241E2C", panel: "#09080B", rim: "#9C8FB4" },
 };
 
 /** Ordered for the picker, lightest to darkest. */
-export const SHELL_ORDER = ["white", "silver", "graphite", "midnight", "black"] as const;
+export const SHELL_ORDER = ["white", "silver", "gold", "graphite", "purple", "midnight", "black"] as const;
 
 export const SHELL_LABELS: Record<string, string> = {
   white: "White",
   silver: "Silver",
+  gold: "Gold",
   graphite: "Space grey",
+  purple: "Deep purple",
   midnight: "Midnight",
   black: "Black",
 };
