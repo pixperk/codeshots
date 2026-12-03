@@ -77,7 +77,33 @@ const since = `NOW() - INTERVAL '${days}' DAY`;
  * Googlebot executing the page, which is genuinely good news about indexing
  * and is not traffic.
  */
-const HUMAN = `blob5 != 'bot'`;
+/*
+ * The crawlers the Worker labelled, plus the ones it could not.
+ *
+ * `blob5` only exists on rows written after it was added. Everything before
+ * that has an empty string there, and `blob5 != 'bot'` counts every one of
+ * them as a person — which quietly included Googlebot, Bingbot and two of my
+ * own `curl` tests. Those rows still carry the user agent, so they can be
+ * judged the same way after the fact, and matching the agent here is how a
+ * number that was wrong by a handful stops being wrong at all.
+ */
+const BOTLIKE = [
+  "%bot%",
+  "%crawl%",
+  "%spider%",
+  "%slurp%",
+  "%curl%",
+  "%wget%",
+  "%headless%",
+  "%python-requests%",
+  "%node-fetch%",
+  "%preview%",
+]
+  .map((pattern) => `lower(blob4) LIKE '${pattern}'`)
+  .join(" OR ");
+
+const HUMAN = `blob5 != 'bot' AND NOT (${BOTLIKE})`;
+const CRAWLER = `(blob5 = 'bot' OR ${BOTLIKE})`;
 
 const totals = await sql(`
   SELECT blob1 AS kind, SUM(_sample_interval) AS hits
@@ -89,7 +115,7 @@ const totals = await sql(`
 const crawlers = await sql(`
   SELECT SUM(_sample_interval) AS hits
   FROM ${DATASET}
-  WHERE timestamp > ${since} AND blob5 = 'bot'
+  WHERE timestamp > ${since} AND ${CRAWLER}
 `);
 const botHits = Number(crawlers[0]?.hits ?? 0);
 
@@ -130,6 +156,91 @@ if (all === 0) {
     for (const c of countries) {
       console.log(`  ${String(c.hits).padStart(7)}  ${c.country}`);
     }
+    console.log("");
+  }
+
+  /*
+   * Day by day, because a total hides the only thing a total is asked for.
+   *
+   * Seventy-nine in a week reads as a trickle and reads as a launch spike in
+   * exactly the same way, and the difference between those two is the whole
+   * question. One row per day answers it in one glance.
+   */
+  const daily = await sql(`
+    SELECT toDate(timestamp) AS day, blob1 AS kind, SUM(_sample_interval) AS hits
+    FROM ${DATASET}
+    WHERE timestamp > ${since} AND ${HUMAN}
+    GROUP BY day, kind
+    ORDER BY day
+  `);
+  if (daily.length > 0) {
+    const byDay = new Map<string, { fresh: number; back: number }>();
+    for (const row of daily) {
+      const day = String(row.day);
+      const entry = byDay.get(day) ?? { fresh: 0, back: 0 };
+      if (String(row.kind) === "returning") entry.back += Number(row.hits);
+      else entry.fresh += Number(row.hits);
+      byDay.set(day, entry);
+    }
+
+    const peak = Math.max(...[...byDay.values()].map((d) => d.fresh + d.back));
+    console.log("  Day by day");
+    for (const [day, { fresh, back }] of byDay) {
+      const total = fresh + back;
+      // A bar rather than a sparkline: one line per day reads at a glance and
+      // survives being pasted into a message, which a block-character chart
+      // does not.
+      const bar = "\u2588".repeat(Math.max(1, Math.round((total / peak) * 24)));
+      console.log(`  ${String(total).padStart(7)}  ${day}  ${bar}  ${back} back`);
+    }
+    console.log("");
+  }
+
+  /*
+   * Which pages, which is the one that says whether anybody got past the
+   * front door.
+   *
+   * Rows written before the beacon sent a path all say "/", because the
+   * Worker defaults it, so they are not evidence of anything. They are shown
+   * as what they are rather than quietly folded into the landing count.
+   */
+  const pages = await sql(`
+    SELECT blob3 AS path, SUM(_sample_interval) AS hits
+    FROM ${DATASET}
+    WHERE timestamp > ${since} AND ${HUMAN}
+    GROUP BY path
+    ORDER BY hits DESC
+    LIMIT 10
+  `);
+  if (pages.length > 1) {
+    console.log("  Pages");
+    for (const page of pages) {
+      console.log(`  ${String(page.hits).padStart(7)}  ${page.path}`);
+    }
+    const landing = Number(pages.find((p) => p.path === "/")?.hits ?? 0);
+    const studio = Number(pages.find((p) => p.path === "/studio")?.hits ?? 0);
+    if (landing > 0 && studio > 0) {
+      console.log(`\n  ${((studio / landing) * 100).toFixed(0)}% of landing visits reached the studio`);
+    }
+    console.log("");
+  }
+
+  // Phone or computer, from the agent. Coarse on purpose: the agent is stored
+  // truncated to eighty characters, which is enough to see "iPhone" near the
+  // front of it and not enough to identify anybody.
+  const devices = await sql(`
+    SELECT (blob4 LIKE '%iPhone%' OR blob4 LIKE '%Android%' OR blob4 LIKE '%iPad%') AS phone,
+           SUM(_sample_interval) AS hits
+    FROM ${DATASET}
+    WHERE timestamp > ${since} AND ${HUMAN}
+    GROUP BY phone
+  `);
+  if (devices.length > 1) {
+    const onPhone = Number(devices.find((d) => Number(d.phone) === 1)?.hits ?? 0);
+    const onDesk = Number(devices.find((d) => Number(d.phone) === 0)?.hits ?? 0);
+    console.log("  On what");
+    console.log(`  ${String(onDesk).padStart(7)}  a computer  ${pct(onDesk)}`);
+    console.log(`  ${String(onPhone).padStart(7)}  a phone     ${pct(onPhone)}`);
     console.log("");
   }
 }

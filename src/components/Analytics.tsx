@@ -54,7 +54,23 @@ export function Analytics() {
           // which is the visit most worth counting and the one a plain fetch
           // loses. It fails silently: a blocked request must never be visible
           // on a page whose whole pitch is that it does not phone home.
-          `try{fetch("/px",{method:"POST",credentials:"same-origin",keepalive:true}).catch(function(){})}catch(e){}}`,
+          /*
+           * The path, and *only* the path.
+           *
+           * `location.pathname`, never `location.href` and never
+           * `location.search` or `location.hash`. The hash on /studio holds
+           * the entire composition — somebody's code, compressed — and
+           * sending that to a counter would be the one thing this product
+           * promises it never does. The pathname is `/studio`, which is all
+           * the counter wants to know.
+           *
+           * It was missing, which made the field useless rather than
+           * dangerous: the Worker defaults it to "/", so every row recorded
+           * the same value and nobody could tell a landing visit from a
+           * studio one.
+           */
+          `try{fetch("/px?p="+encodeURIComponent(location.pathname.slice(0,120)),` +
+          `{method:"POST",credentials:"same-origin",keepalive:true}).catch(function(){})}catch(e){}}`,
       }}
     />
   );
