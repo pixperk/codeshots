@@ -114,6 +114,16 @@ image that is not true. What a screenshot keeps is the window, the traffic
 lights and the address bar, because a web page in a browser frame is the most
 common thing anybody wants from this.
 
+Edit image opens the picture on its own, away from the stage and the shell,
+because a crop judged through a lean and a reflection is a crop judged through
+three things that are not the image. Crop, trim the border, stretch, turn and
+mirror are all dragged rather than typed, and every one of them rewrites the
+raster: what you cut is gone from the file rather than hidden behind a viewBox.
+
+The device is drawn over the picture while you work, translucent, with the
+screen marked. That is the only way to answer the question anybody actually
+has, which is how much of this fits.
+
 The image is read in your tab and never uploaded, which has one honest
 consequence: a composition holding a screenshot cannot be shared by link, since
 the whole picture would have to fit in the URL. The tool says so when you copy
@@ -183,7 +193,7 @@ shipped broken.
 | `npm run audit` | 34 assertions over the built studio |
 | `npm run drive` | types, formats, pastes, clicks the gutter, saves a file |
 | `npm run editorcheck` | typing behaves like an editor, character by character |
-| `npm run shotcheck` | a pasted image goes through the same pipeline as code |
+| `npm run shotcheck` | a pasted image goes through the pipeline, and edits bake |
 | `npm run listbox` | pickers stay on screen, including at 390px |
 | `npm run cross` | Chromium, Firefox and WebKit agree |
 | `npm run detectbench` | 33 snippets, is the language right and confident enough |
@@ -269,8 +279,8 @@ codebase are the only record of a bug that took a long time to find.
 - Lean is an affine transform, not a true perspective one, because SVG has no
   projective transform. It reads correctly at the angles offered, which is why
   the steeper ones are not offered.
-- Screenshots cannot be cropped or annotated yet. Auto-crop, a manual crop and
-  annotations are the next thing being built.
+- Screenshots cannot be annotated yet. Arrows, boxes, text and a redaction
+  that bakes the pixels out are the next thing being built.
 
 <br>
 
