@@ -203,6 +203,17 @@ const SHOTS: Array<{ name: string; snippet: Snippet }> = [
   },
 ];
 
+/*
+ * The screenshot half, illustrated by the screenshot half.
+ *
+ * The subject is one of the pictures above, pasted back in: a real export
+ * going through the tool a second time as an image rather than as code. It is
+ * the honest illustration, since that is exactly what anybody using this
+ * feature is doing.
+ *
+ * Appended rather than listed with the others because it needs one of their
+ * files to exist first.
+ */
 await mkdir(OUT, { recursive: true });
 
 // Written beside the PNGs and served from there, so the fonts resolve the way
@@ -214,6 +225,33 @@ for (const shot of SHOTS) {
   await writeFile(`${OUT}/${shot.name}.svg`, svg);
   svgs.push({ name: shot.name, width, height });
   console.log(`composed ${shot.name}  ${width}x${height}`);
+}
+
+{
+  const { readFileSync } = await import("node:fs");
+  const png = readFileSync(`${OUT}/terminal.png`);
+  const shot = {
+    src: `data:image/png;base64,${png.toString("base64")}`,
+    w: 622,
+    h: 507,
+    alt: "A terminal window",
+  };
+  const snippet: Snippet = {
+    ...DEFAULT_SNIPPET,
+    background: "horizon-dusk",
+    padding: 64,
+    shadow: 3,
+    radius: 12,
+    frame: "mac",
+    device: "browser",
+    url: "codeshots.app/studio",
+    reflection: 0.25,
+    shot,
+  };
+  const { svg, width, height } = await renderSvg(await compose(snippet), { embedFonts: false });
+  await writeFile(`${OUT}/screenshot.svg`, svg);
+  svgs.push({ name: "screenshot", width, height });
+  console.log(`composed screenshot  ${width}x${height}`);
 }
 
 const TYPES: Record<string, string> = { ".svg": "image/svg+xml", ".woff2": "font/woff2" };

@@ -3,6 +3,7 @@
 # Codeshots
 
 **Paste a snippet. Get a picture of it that looks like your editor.**
+**Paste a screenshot instead and it dresses that up too.**
 
 Codeshots runs the formatter that language's own community uses, colours the
 code with the engine inside VS Code, draws a real editor around it, and exports
@@ -98,6 +99,26 @@ and a picture of the point you are making.
 Panes can be terminals too, with no gutter and no minimap, so a command and its
 output do not pretend to be a source file.
 
+### It works on screenshots too
+
+![A screenshot inside a browser frame, on a generated canvas](docs/screenshot.png)
+
+Paste or drop any image and it becomes the subject. Every canvas, padding,
+corner radius, shadow, lean, reflection and device shell works on it, because
+none of them ever asked what was inside the window.
+
+Code chrome stands down when it does. A tab strip over somebody's dashboard, a
+gutter down the side of a photograph, a status bar reading `Ln 1, Col 1` under
+a picture of Figma: each of those is the tool claiming something about the
+image that is not true. What a screenshot keeps is the window, the traffic
+lights and the address bar, because a web page in a browser frame is the most
+common thing anybody wants from this.
+
+The image is read in your tab and never uploaded, which has one honest
+consequence: a composition holding a screenshot cannot be shared by link, since
+the whole picture would have to fit in the URL. The tool says so when you copy
+one rather than quietly dropping it.
+
 ### Vector out, text in
 
 The picture is SVG from the first pixel, so there is no screenshot step. It
@@ -119,6 +140,7 @@ src/lib/
   editors.ts       what chrome each editor actually has
   frames.ts        device geometry, ported from devices.css
   backgrounds.ts   42 generated canvases: ribbons, horizons, meshes, grain
+  shot.ts          a pasted or dropped image, read in the tab
   stars.ts         the repository's star count, read once at build
   canonical-host.ts  one hostname, as a pure function the Worker calls
   render/
@@ -161,6 +183,7 @@ shipped broken.
 | `npm run audit` | 34 assertions over the built studio |
 | `npm run drive` | types, formats, pastes, clicks the gutter, saves a file |
 | `npm run editorcheck` | typing behaves like an editor, character by character |
+| `npm run shotcheck` | a pasted image goes through the same pipeline as code |
 | `npm run listbox` | pickers stay on screen, including at 390px |
 | `npm run cross` | Chromium, Firefox and WebKit agree |
 | `npm run detectbench` | 33 snippets, is the language right and confident enough |
@@ -203,6 +226,8 @@ CI runs all of this on every push and will not deploy if any of it fails.
   more than a description.
 - A formatter for a language that has none here yet, if it compiles to
   WebAssembly and runs in a tab.
+- Anything about screenshots. That half is new and has seen far less use than
+  the code half.
 
 **What to know before changing the renderer**
 
@@ -244,6 +269,8 @@ codebase are the only record of a bug that took a long time to find.
 - Lean is an affine transform, not a true perspective one, because SVG has no
   projective transform. It reads correctly at the angles offered, which is why
   the steeper ones are not offered.
+- Screenshots cannot be cropped or annotated yet. Auto-crop, a manual crop and
+  annotations are the next thing being built.
 
 <br>
 

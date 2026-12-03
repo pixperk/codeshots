@@ -578,6 +578,17 @@ function chromeMinWidth(snippet: Snippet, fs: number): number {
   return Math.ceil(needed);
 }
 
+/**
+ * The widest a pasted screenshot is drawn at, in points.
+ *
+ * Taken at face value a 5K screenshot makes a 5120-point window, and the
+ * canvas, the padding and the shadow are all computed from that, so the export
+ * comes out at a size no message will carry. Nothing is lost by capping it:
+ * the image is placed into the picture rather than resampled, so the exported
+ * PNG at 2x is still 2800 points of real detail.
+ */
+const SHOT_MAX_WIDTH = 1400;
+
 export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
   const font = monoFont(snippet.font);
   const fs = snippet.fontSize;
@@ -657,7 +668,27 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
   let areaW: number;
   let areaH: number;
 
-  if (split === "row") {
+  /*
+   * A screenshot takes the place of the editor area, at its own shape.
+   *
+   * Everything downstream of this point measures the same way it always did:
+   * the window is a rectangle, the shell wraps the window, the canvas holds
+   * the shell. Only what is *inside* the rectangle differs, which is why the
+   * rest of this file needed no change at all.
+   *
+   * It is capped rather than taken at face value. A 5K screenshot is 5120
+   * points of window, and the canvas, the shadow and the padding are all
+   * computed from that, so the export comes out at a size no message will
+   * carry. 1400 is wider than anything this is viewed at and still leaves the
+   * export sharp, because the image is placed, not resampled.
+   */
+  const shot = snippet.shot;
+  const shotScale = shot ? Math.min(1, SHOT_MAX_WIDTH / Math.max(1, shot.w)) : 1;
+
+  if (shot) {
+    areaW = Math.round(shot.w * shotScale);
+    areaH = Math.round(shot.h * shotScale);
+  } else if (split === "row") {
     // Equal columns, as a real split editor gives you. Comparing a before
     // with an after is the whole point of this layout, and two panels of
     // different widths make the comparison harder than it needs to be.
@@ -758,7 +789,8 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
         natural.length
       : 0;
 
-  for (const g of natural) {
+  // A shot owns the whole area, so there are no panes to place inside it.
+  for (const g of shot ? [] : natural) {
     const rowH = g.h + Math.max(0, extraH);
     const box: Box =
       split === "row"

@@ -186,6 +186,11 @@ jobs:
       - name: Editor — typing behaves like an editor
         run: npm run editorcheck
 
+      # The claim this feature rests on is that nothing downstream of the
+      # subject changed. That is worth as much as a test of it.
+      - name: Screenshots — a pasted image goes through the same pipeline
+        run: npm run shotcheck
+
       # Every suite writes its renders here. On a failure they are the fastest
       # way to see what went wrong, and they are worthless after a green run.
       - name: Keep what the failure produced

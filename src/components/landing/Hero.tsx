@@ -60,8 +60,27 @@ export function Hero({ languages, formatters }: { languages: number; formatters:
         {/* On its own line. Beside the button these three things read as one
             crowded row of equals; the spacing is what says the button is the
             thing to do and this is the small print under it. */}
+        {/*
+         * The second half of the product, above the fold.
+         *
+         * It was mentioned once, most of a page down, and nobody scrolling
+         * past the hero found out it existed. Somebody with a screenshot and
+         * no code has no reason to read further than this paragraph, so this
+         * is where they have to be told.
+         *
+         * Under the button rather than beside it: the hero has one headline
+         * claim, and a second claim at equal weight means neither lands.
+         */}
+        <p className="mt-5 max-w-[52ch] text-[0.9375rem] leading-relaxed text-graphite">
+          Got a screenshot rather than code?{" "}
+          <Link href="/studio" className="text-chalk underline-offset-4 hover:underline">
+            Paste that instead.
+          </Link>{" "}
+          Every background, shadow, frame and device here works on any picture.
+        </p>
+
         <p className="mt-5 text-support text-graphite-soft">
-          {languages} languages · {formatters} formatters · 6 editors · PNG and SVG
+          {languages} languages · {formatters} formatters · 6 editors · screenshots · PNG and SVG
         </p>
       </div>
 

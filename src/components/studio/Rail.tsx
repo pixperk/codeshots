@@ -73,6 +73,16 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 /**
+ * The tabs that describe the picture rather than the code.
+ *
+ * These are the ones that still mean something when the subject is a pasted
+ * screenshot: the canvas it sits on, the padding, the shadow, the frame, the
+ * device, the lean. Presets belong here too, because a preset is a complete
+ * look and a look applies to any rectangle.
+ */
+const CANVAS_TABS = new Set<TabId>(["presets", "look", "stage"]);
+
+/**
  * Four tabs rather than one long scroll.
  *
  * A stacked rail put everything past the first section below the fold on a
@@ -83,6 +93,25 @@ type TabId = (typeof TABS)[number]["id"];
 export function Rail(props: RailProps) {
   const [tab, setTab] = useState<TabId>("presets");
 
+  /*
+   * Three of the six tabs are about code, and a screenshot is not code.
+   *
+   * Left in place they were controls that could be clicked, scrolled and
+   * changed while nothing on the canvas moved: a tab strip toggle over a
+   * picture of somebody's dashboard, a font size for text that is part of an
+   * image. That is worse than them being missing, because a control that does
+   * nothing teaches you the product is broken rather than that the option
+   * does not apply.
+   *
+   * They come back the moment the screenshot does.
+   */
+  const shot = Boolean(props.snippet.shot);
+  const tabs = shot ? TABS.filter((t) => CANVAS_TABS.has(t.id)) : TABS;
+
+  // Clicking "Type", then pasting a screenshot, would otherwise leave the rail
+  // on a panel that is no longer listed above it.
+  const current = tabs.some((t) => t.id === tab) ? tab : "look";
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div
@@ -90,8 +119,8 @@ export function Rail(props: RailProps) {
         aria-label="Snippet settings"
         className="flex shrink-0 border-stage-rule border-b"
       >
-        {TABS.map((t) => {
-          const active = t.id === tab;
+        {tabs.map((t) => {
+          const active = t.id === current;
           return (
             <button
               key={t.id}
@@ -121,16 +150,16 @@ export function Rail(props: RailProps) {
 
       <div
         role="tabpanel"
-        id={`panel-${tab}`}
-        aria-labelledby={`tab-${tab}`}
+        id={`panel-${current}`}
+        aria-labelledby={`tab-${current}`}
         className="stage-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
-        {tab === "presets" ? <PresetsPanel {...props} /> : null}
-        {tab === "look" ? <LookPanel {...props} /> : null}
-        {tab === "stage" ? <StagePanel {...props} /> : null}
-        {tab === "editor" ? <EditorPanel {...props} /> : null}
-        {tab === "panes" ? <PanesPanel {...props} /> : null}
-        {tab === "type" ? <TypePanel {...props} /> : null}
+        {current === "presets" ? <PresetsPanel {...props} /> : null}
+        {current === "look" ? <LookPanel {...props} /> : null}
+        {current === "stage" ? <StagePanel {...props} /> : null}
+        {current === "editor" ? <EditorPanel {...props} /> : null}
+        {current === "panes" ? <PanesPanel {...props} /> : null}
+        {current === "type" ? <TypePanel {...props} /> : null}
       </div>
     </div>
   );
@@ -211,27 +240,39 @@ function PresetsPanel({ snippet, update, updatePane }: RailProps) {
   return (
     <Section title="Presets">
       <p className="-mt-1 text-[12px] text-stage-graphite leading-snug">
-        A complete look in one click. Your code, panes and typeface are kept;
-        everything about the picture is replaced.
+        {snippet.shot
+          ? "A complete look in one click. Your screenshot is kept; everything around it is replaced."
+          : "A complete look in one click. Your code, panes and typeface are kept; everything about the picture is replaced."}
       </p>
 
       <div className="grid grid-cols-2 gap-2">
         {PRESETS.map((preset) => {
-          const preview: Snippet = {
-            ...DEFAULT_SNIPPET,
-            ...preset.apply,
-            font: snippet.font,
-            editor: snippet.editor,
-            panes: [
-              newPane({
-                lang: "typescript",
-                title: "sum.ts",
-                ghostTabs: [],
-                code: PREVIEW_CODE,
-                ...(preset.pane ?? { kind: "code" }),
-              }),
-            ],
-          };
+          /*
+           * The thumbnail previews what you actually have.
+           *
+           * With a screenshot loaded these showed sixteen pictures of
+           * TypeScript, so choosing between them meant imagining each one
+           * applied to something else and clicking to find out. The preset is
+           * a look; the look is what the thumbnail should be showing, over the
+           * subject that is really there.
+           */
+          const preview: Snippet = snippet.shot
+            ? { ...DEFAULT_SNIPPET, ...preset.apply, shot: snippet.shot }
+            : {
+                ...DEFAULT_SNIPPET,
+                ...preset.apply,
+                font: snippet.font,
+                editor: snippet.editor,
+                panes: [
+                  newPane({
+                    lang: "typescript",
+                    title: "sum.ts",
+                    ghostTabs: [],
+                    code: PREVIEW_CODE,
+                    ...(preset.pane ?? { kind: "code" }),
+                  }),
+                ],
+              };
 
           return (
             <button
@@ -258,7 +299,10 @@ function PresetsPanel({ snippet, update, updatePane }: RailProps) {
                  * So only a preset with an opinion applies one, and Terminal
                  * is the only preset that has one.
                  */
-                if (preset.pane) {
+                // Not while a screenshot is the subject. The panes are not
+                // being drawn, so changing them is an invisible edit to code
+                // somebody will find waiting for them later.
+                if (preset.pane && !snippet.shot) {
                   for (const p of snippet.panes) updatePane(p.id, preset.pane);
                 }
                 setApplied(preset.id);
@@ -329,6 +373,34 @@ function LookPanel({ snippet, update, say }: RailProps) {
 
   return (
     <>
+      {/*
+       * Only with a screenshot, and only worth showing then.
+       *
+       * Without a device these two do the same thing, so the control would be
+       * a switch that visibly changes nothing. It is still shown, because the
+       * moment somebody picks a phone it starts mattering and a control that
+       * appears and disappears is harder to find than one that is always in
+       * the same place.
+       */}
+      {snippet.shot ? (
+        <Section title="Screenshot">
+          <Segmented
+            label="On a device screen"
+            value={snippet.shotFit}
+            onChange={(shotFit) => update({ shotFit })}
+            options={[
+              { value: "fill", label: "Fill" },
+              { value: "fit", label: "Fit" },
+            ]}
+          />
+          <p className="-mt-1.5 text-[12px] text-stage-graphite">
+            {snippet.shotFit === "fill"
+              ? "Covers the screen. The overflowing edges are lost."
+              : "Shows all of it. The screen is visible around it."}
+          </p>
+        </Section>
+      ) : null}
+
       <Section title="Canvas">
         <div className="flex flex-wrap gap-1">
           {BACKGROUND_GROUPS.map((g) => (

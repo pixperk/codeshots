@@ -145,6 +145,49 @@ export type Snippet = {
   credit: boolean;
   /** Language name in the corner of the editor. */
   langBadge: boolean;
+
+  /**
+   * A screenshot, instead of code.
+   *
+   * Everything this product does to a window, it can do to any rectangle: the
+   * generated canvases, the padding, the corner radius, the shadow, the lean,
+   * the reflection, the device shells and the whole export path never ask what
+   * is inside. So a pasted screenshot is not a second product bolted on, it is
+   * the same one pointed at a different subject, and the code path for it is
+   * most of this file doing nothing differently.
+   *
+   * The image is a data URL read in the tab. Like an uploaded background it
+   * never reaches a server, which also means a composition holding one cannot
+   * be shared by link: the whole picture would have to fit in the URL.
+   */
+  shot?: Shot;
+  /** Only meaningful with a device, where the screen has its own shape. */
+  shotFit: ShotFit;
+};
+
+/**
+ * How a screenshot sits in a screen that is not its shape.
+ *
+ * With no device these are the same thing, because the window was measured
+ * from the image. With one they are not: a phone screen is 19.5:9 and a
+ * monitor is 16:9 whatever you put on them.
+ *
+ * `fill` covers the screen and loses the overflowing edges. `fit` shows all of
+ * it and leaves the screen visible around it. Neither is right in general,
+ * which is why it is a control: filling is what somebody picking a phone
+ * wanted to see, and fitting is what somebody whose screenshot has something
+ * important at the edge needs.
+ */
+export type ShotFit = "fit" | "fill";
+
+export type Shot = {
+  /** A data URL. Held in the tab, never uploaded. */
+  src: string;
+  /** The image's own pixel size, so the window takes its exact shape. */
+  w: number;
+  h: number;
+  /** What a screen reader is told it is. */
+  alt: string;
 };
 
 export const SAMPLE_CODE = `export async function retry<T>(
@@ -269,6 +312,16 @@ export const DEFAULT_SNIPPET: Snippet = {
   background: DEFAULT_BACKGROUND,
   backgroundImage: "",
   /*
+   * Filling, not fitting.
+   *
+   * With no device they are identical, so this only decides what a screenshot
+   * does once somebody puts it in a phone or on a monitor — and there, bars
+   * down both sides read as the tool failing to do its job. Covering looks
+   * like the thing it is meant to look like. Anyone who needs every pixel can
+   * say so in one click.
+   */
+  shotFit: "fill",
+  /*
    * The first picture anybody sees is this one, and the promise on the landing
    * page is "get one worth posting". A flat window on a flat canvas is not
    * that: it is the starting point somebody then has to go and improve, which
@@ -305,6 +358,33 @@ export const DEFAULT_SNIPPET: Snippet = {
  * draws, so the layout and the renderer cannot disagree about what is there.
  */
 export function forDevice(snippet: Snippet): Snippet {
+  /*
+   * A screenshot has no editor chrome, because it is not a file.
+   *
+   * A tab strip over somebody's dashboard, a gutter down the side of a
+   * photograph, a status bar reading `Ln 1, Col 1` under a picture of
+   * Figma: every one of those is the product claiming something about the
+   * image that is not true. What a screenshot *can* keep is the window
+   * itself, the traffic lights and the address bar, because a screenshot of
+   * a web page in a browser frame is the single most common thing anybody
+   * wants from a tool like this.
+   */
+  if (snippet.shot) {
+    return {
+      ...snippet,
+      sidebar: false,
+      activityBar: false,
+      statusBar: false,
+      tabs: false,
+      breadcrumbs: false,
+      minimap: false,
+      lineNumbers: false,
+      indentGuides: false,
+      langBadge: false,
+      split: "none",
+    };
+  }
+
   if (snippet.device !== "phone" && snippet.device !== "phone-wide") return snippet;
 
   return {

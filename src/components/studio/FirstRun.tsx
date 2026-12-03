@@ -59,11 +59,14 @@ function templateSnippet(lang: string): Snippet {
 export function FirstRun({
   onPick,
   onText,
+  onPickImage,
   onDismiss,
 }: {
   onPick: (snippet: Snippet) => void;
   /** Code that arrived here rather than through the window's paste handler. */
   onText: (text: string) => void;
+  /** Opens the file picker, for somebody who would rather not paste. */
+  onPickImage: () => void;
   onDismiss: () => void;
 }) {
   /*
@@ -196,6 +199,25 @@ export function FirstRun({
             </p>
           </>
         )}
+
+        {/*
+         * The other half of the product, said once, where somebody arriving
+         * will read it.
+         *
+         * It is the same gesture as pasting code, so it belongs in the same
+         * breath rather than behind a mode switch: whichever is on your
+         * clipboard is what you get.
+         */}
+        <p className="mt-5 text-[13px] text-stage-graphite">
+          Got a screenshot instead? Paste or drop that too.{" "}
+          <button
+            type="button"
+            onClick={onPickImage}
+            className="cursor-pointer text-stage-ink underline-offset-4 transition-colors hover:text-mark hover:underline"
+          >
+            Choose an image
+          </button>
+        </p>
 
         <div className="mt-7 sm:mt-9">
           <p className="label mb-3 text-stage-graphite">Or start from one of these</p>

@@ -308,9 +308,17 @@ function titleBar(snippet: Snippet, m: Metrics, p: ChromePalette): string {
     return out.join("");
   }
 
+  /*
+   * A screenshot has no open file, so it is not named after one.
+   *
+   * Left to the chain below, a pasted picture of somebody's dashboard came out
+   * titled `retry.ts — api`, after a code pane that is not being drawn. The
+   * title is theirs to set, and empty until they do.
+   */
   // Zed names the project and the branch it is on, not the open file.
-  const label =
-    snippet.title.trim() ||
+  const label = snippet.shot
+    ? snippet.title.trim()
+    : snippet.title.trim() ||
     (style.titleBar === "project"
       ? `${snippet.folder}${snippet.branch ? `  ⎇ ${snippet.branch}` : ""}`
       : snippet.folder.trim()
@@ -2108,7 +2116,44 @@ export async function renderSvg(input: RenderInput, options: SvgOptions = { embe
   );
 
   // --- The window ----------------------------------------------------------
-  const windowInner = [
+  /*
+   * A screenshot, where the editor would be.
+   *
+   * Everything around it is untouched: the same clip, the same sheen, the same
+   * inset hairline, the same device shell, the same canvas, lean, reflection
+   * and export. That is the whole reason this feature is small. The window was
+   * never "the code", it was a rectangle, and a rectangle does not care.
+   *
+   * Fitted or filled, never stretched.
+   *
+   * With no device the window was measured from the image's own proportions a
+   * moment ago, so fitting and filling are the same thing. With one they are
+   * not: a phone screen is 19.5:9 and a monitor is 16:9 whatever is put on
+   * them, so `screenFor` grows the screen to that shape and anything told to
+   * fill it is distorted to match. A wide screenshot on a phone came out
+   * stretched tall; a tall one on a monitor came out squashed.
+   *
+   * So `shotFit` chooses between covering the screen and losing the
+   * overflowing edges, or showing all of it with the screen visible around it.
+   * What it never does is squash: a distorted screenshot is wrong in a way the
+   * person looking at it cannot see, where a cropped or a letterboxed one is
+   * obvious and fixable in a click.
+   */
+  const windowInner = snippet.shot
+    ? [
+        // The editor's background still fills the window, so a title bar or an
+        // address bar above the image sits on something rather than on nothing.
+        `<rect width="${n(m.windowW)}" height="${n(m.windowH)}" fill="${p.editorBg}"/>`,
+        titleBar(snippet, m, p),
+        browserBar(snippet, m, p),
+        navBar(snippet, m, p),
+        `<image href="${esc(snippet.shot.src)}" x="${n(m.editorArea.x)}" y="${n(m.editorArea.y)}" width="${n(
+          m.editorArea.w,
+        )}" height="${n(m.editorArea.h)}" preserveAspectRatio="xMidYMid ${
+          snippet.shotFit === "fit" ? "meet" : "slice"
+        }"/>`,
+      ].join("")
+    : [
     `<rect width="${n(m.windowW)}" height="${n(m.windowH)}" fill="${p.editorBg}"/>`,
     titleBar(snippet, m, p),
     browserBar(snippet, m, p),
@@ -2124,7 +2169,7 @@ export async function renderSvg(input: RenderInput, options: SvgOptions = { embe
     ),
     statusBar(snippet, m, p),
     langBadge(snippet, m, p),
-  ].join("");
+      ].join("");
 
   const sheen = windowSheen(snippet, m, uid, screenRadius);
   if (sheen.defs) defs.push(sheen.defs);

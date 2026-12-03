@@ -56,11 +56,25 @@ export default async function Home() {
               Four steps, each one the real operation. By the end you are holding an actual export rather than
               having watched a tour of one.
             </p>
+            {/*
+             * Said here rather than in the hero, and deliberately.
+             *
+             * The hero has one job, which is the formatter claim, and a second
+             * claim beside it makes neither land. This is the first moment the
+             * reader has seen what the product does, so it is the first moment
+             * "it does that too" means anything to them.
+             */}
+            <p className="mt-4 max-w-[42ch] text-body text-graphite">
+              Got a screenshot rather than code?{" "}
+              <span className="text-chalk">Paste that instead.</span> Every canvas, shadow, frame and device
+              here works on any picture, not only on code.
+            </p>
             <dl className="mt-10 grid max-w-sm grid-cols-[auto_1fr] gap-x-6 gap-y-3 border-rule border-t pt-6 text-support">
               <Spec term="Languages">{GRAMMARS} grammars</Spec>
               <Spec term="Themes">{THEME_COUNT}, plus your own</Spec>
               <Spec term="Formatters">{FORMATTERS.length} real ones</Spec>
               <Spec term="Editors">6, drawn properly</Spec>
+              <Spec term="Screenshots">Paste or drop any image</Spec>
               <Spec term="Export">PNG, WebP, JPEG, SVG</Spec>
             </dl>
           </div>

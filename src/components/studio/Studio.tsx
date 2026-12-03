@@ -11,6 +11,7 @@ import { compose } from "@/lib/render/compose";
 import { copyImageToClipboard, copyText, exportSnippet, saveImage } from "@/lib/render/export";
 import { type Pane, forLanguage, panesHiddenBy } from "@/lib/snippet";
 import { embedSnippetHtml, encodeSnippet, fits, studioUrl } from "@/lib/state";
+import { imageFrom, shotFromFile, shotProblem } from "@/lib/shot";
 import { isCustomTheme } from "@/lib/themes";
 import { useSnippet } from "@/lib/useSnippet";
 import { Listbox } from "./Listbox";
@@ -99,6 +100,8 @@ export function Studio() {
   const [scale, setScale] = useExportSetting("scale", 2, SCALES);
   const [activePaneId, setActivePaneId] = useState<string>(snippet.panes[0]?.id ?? "p0");
 
+  // Driven by the "Replace" button on the canvas and by the first-run screen.
+  const fileInput = useRef<HTMLInputElement>(null);
   const noteId = useRef(0);
   const say = useCallback((text: string, tone: "ok" | "warn" = "ok") => {
     noteId.current += 1;
@@ -268,10 +271,44 @@ export function Studio() {
     [activePane, updatePane, s.leaveFirstRun],
   );
 
+  /**
+   * A pasted or dropped image becomes the subject.
+   *
+   * The same gesture as pasting code, because to the person doing it it is the
+   * same gesture: they have something on the clipboard and they want a picture
+   * of it. Which half of the product runs is decided by what is on the
+   * clipboard, not by a mode they had to choose first.
+   */
+  const acceptShot = useCallback(
+    async (file: File) => {
+      setBusy("Reading");
+      const shot = await shotFromFile(file);
+      setBusy(null);
+      if (typeof shot === "string") {
+        say(shotProblem(shot), "warn");
+        return;
+      }
+      s.leaveFirstRun();
+      update({ shot, title: "" });
+      say("Screenshot loaded. Every canvas, shadow and frame works on it.");
+    },
+    [update, say, s.leaveFirstRun],
+  );
+
   useEffect(() => {
     function onWindowPaste(e: ClipboardEvent) {
       const el = e.target as HTMLElement | null;
       if (el?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+
+      // An image wins over text: a screenshot copied from a capture tool often
+      // carries a filename alongside it, and that filename is not what anybody
+      // meant to paste.
+      const image = imageFrom(e.clipboardData);
+      if (image) {
+        e.preventDefault();
+        void acceptShot(image);
+        return;
+      }
 
       const text = e.clipboardData?.getData("text/plain") ?? "";
       if (!text.trim()) return;
@@ -283,7 +320,31 @@ export function Studio() {
 
     window.addEventListener("paste", onWindowPaste);
     return () => window.removeEventListener("paste", onWindowPaste);
-  }, [activePane, acceptCode]);
+  }, [activePane, acceptCode, acceptShot]);
+
+  /*
+   * Dropping a file anywhere on the page does the same thing.
+   *
+   * Both listeners are needed: without `dragover` being cancelled the browser
+   * navigates away to the file, which loses whatever was in the editor.
+   */
+  useEffect(() => {
+    const over = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    };
+    const drop = (e: DragEvent) => {
+      const image = imageFrom(e.dataTransfer);
+      if (!image) return;
+      e.preventDefault();
+      void acceptShot(image);
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, [acceptShot]);
 
 
   /**
@@ -497,9 +558,11 @@ export function Studio() {
     const ok = await copyText(studioUrl(snippet, origin, customTheme));
     say(
       ok
-        ? snippet.backgroundImage
-          ? "Link copied. Your uploaded background is not included, since it never leaves this tab."
-          : "Link copied. It carries the whole snippet, so nothing is stored on a server."
+        ? snippet.shot
+          ? "Link copied, but not the screenshot: it never leaves this tab, and no URL could carry it. Save the image instead."
+          : snippet.backgroundImage
+            ? "Link copied. Your uploaded background is not included, since it never leaves this tab."
+            : "Link copied. It carries the whole snippet, so nothing is stored on a server."
         : "Could not reach the clipboard.",
       ok ? "ok" : "warn",
     );
@@ -513,6 +576,11 @@ export function Studio() {
       return;
     }
     const height = (canvas.metrics?.height ?? 400) + 2;
+    if (snippet.shot) {
+      // An embed is a link, and a link cannot carry the image.
+      say("A screenshot cannot be embedded by link. Save the image instead.", "warn");
+      return;
+    }
     const ok = await copyText(embedSnippetHtml(snippet, origin, height, customTheme));
     say(ok ? "Embed code copied. The code inside stays selectable." : "Could not reach the clipboard.", ok ? "ok" : "warn");
   }, [snippet, customTheme, canvas.metrics, say]);
@@ -583,6 +651,33 @@ export function Studio() {
         )}
 
         <div className="ml-auto flex items-center justify-end gap-1.5">
+          {/*
+           * A way in that is not a keyboard shortcut.
+           *
+           * Pasting is the fastest route and it is invisible: nothing on the
+           * screen says an image would be accepted, so the only people who
+           * find it are the ones already told. A named button is how the
+           * feature stops being a secret.
+           *
+           * It sits before the divider with Undo and Redo because it is an
+           * input, like them, rather than an output like Copy and Save.
+           */}
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            title="Use a screenshot instead of code"
+            className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] text-stage-graphite transition-colors hover:bg-stage-raised hover:text-stage-ink"
+          >
+            <svg viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="2.5" y="4" width="15" height="12" rx="2" />
+              <path d="m2.5 13 4-3.5 3.5 3 3-2.5 4 3.5" />
+              <circle cx="7" cy="7.75" r="1.1" />
+            </svg>
+            <span className="hidden sm:inline">Screenshot</span>
+          </button>
+
+          <div className="mx-1 hidden h-5 w-px bg-stage-rule sm:block" aria-hidden />
+
           <span className="hidden items-center gap-1.5 sm:flex">
           <IconButton label="Undo" onClick={undo} disabled={!canUndo} shortcut="⌘Z">
             <path d="M3 8h8a4 4 0 0 1 0 8H7" />
@@ -649,9 +744,43 @@ export function Studio() {
 
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div
-            className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6 lg:p-10"
+            className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6 lg:p-10"
             onPaste={(e) => pasteHandler(e, activePane?.id ?? "")}
           >
+            {hydrated && snippet.shot ? (
+              /*
+               * What is on the canvas, and the way back.
+               *
+               * Without this a pasted screenshot is a trap: the picture
+               * changes completely, the editor controls stop appearing to do
+               * anything, and nothing on screen says why or how to undo it.
+               * One line above the canvas answers both.
+               */
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center p-3">
+                <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-stage-rule bg-stage/90 px-3 py-1.5 text-[12.5px] text-stage-graphite backdrop-blur">
+                  <span className="max-w-[28ch] truncate text-stage-ink">{snippet.shot.alt}</span>
+                  <span aria-hidden>·</span>
+                  <button
+                    type="button"
+                    onClick={() => fileInput.current?.click()}
+                    className="cursor-pointer underline-offset-4 transition-colors hover:text-stage-ink hover:underline"
+                  >
+                    Replace
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      update({ shot: undefined });
+                      say("Back to code.");
+                    }}
+                    className="cursor-pointer underline-offset-4 transition-colors hover:text-stage-ink hover:underline"
+                  >
+                    Back to code
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
             {hydrated && s.firstRun ? (
               /* The first visit gets an invitation, not somebody else's file.
                  It is shown in place of the canvas rather than over it, so
@@ -662,6 +791,7 @@ export function Studio() {
                   s.leaveFirstRun();
                 }}
                 onText={acceptCode}
+                onPickImage={() => fileInput.current?.click()}
                 onDismiss={s.leaveFirstRun}
               />
             ) : hydrated ? (
@@ -783,6 +913,31 @@ export function Studio() {
           </footer>
         </main>
       </div>
+
+      {/* The file picker both "Replace" and the first-run screen open. */}
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+        /*
+         * Named, and out of the tab order.
+         *
+         * It is never operated directly: the "Replace" and "Choose an image"
+         * buttons click it. Leaving it in the tab order would put a control in
+         * the sequence that looks like nothing and announces nothing, which is
+         * exactly what the accessibility check caught. The name is still here
+         * because it is what a screen reader reads when the picker opens.
+         */
+        aria-label="Choose a screenshot"
+        tabIndex={-1}
+        className="sr-only"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          // Cleared so choosing the same file twice still fires a change.
+          e.target.value = "";
+          if (file) void acceptShot(file);
+        }}
+      />
 
       {/* Status messages. Polite, so a screen reader finishes its sentence. */}
       {/* Pushed into the corner rather than across the middle. A message

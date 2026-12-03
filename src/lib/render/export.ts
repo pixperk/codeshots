@@ -142,7 +142,10 @@ function canvasToBlob(canvas: HTMLCanvasElement, mime: string): Promise<Blob> {
 
 function filenameFor(req: ExportRequest): string {
   const snippet = req.input.snippet;
-  const title = (snippet.panes[0]?.title ?? snippet.title).trim();
+  // A screenshot is named after itself, not after a code pane that is not
+  // being drawn. Saving a picture of a dashboard as `retry.png` is the kind of
+  // small wrongness nobody reports and everybody has to rename by hand.
+  const title = (snippet.shot?.alt || snippet.panes[0]?.title || snippet.title).trim();
   const stem =
     (title ? title.replace(/\.[^.]+$/, "") : (snippet.panes[0]?.lang ?? "snippet"))
       .toLowerCase()
