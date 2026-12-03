@@ -24,7 +24,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const now = BUILT;
 
   return [
-    { url: SITE.url, lastModified: now, changeFrequency: "monthly", priority: 1 },
+    // With the slash, to match the canonical the page itself declares.
+    { url: `${SITE.url}/`, lastModified: now, changeFrequency: "monthly", priority: 1 },
     { url: `${SITE.url}/studio`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
     /*
      * The same list `generateStaticParams` builds pages from, and for a

@@ -16,9 +16,16 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        // An embed is somebody else's page furniture, and a studio URL is one
-        // person's snippet. Neither belongs in a search index.
-        disallow: ["/embed", "/studio#"],
+        // An embed is somebody else's page furniture; it does not belong in a
+        // search index.
+        //
+        // There used to be a "/studio#" rule here, meant to keep people's
+        // snippets out. It did the opposite of nothing: robots.txt treats `#`
+        // as the start of a comment, so crawlers read it as "Disallow: /studio"
+        // and Search Console refused to index the studio at all. It was never
+        // needed either — a snippet lives in the URL fragment, which is not
+        // sent to the server and is never part of what a crawler indexes.
+        disallow: ["/embed"],
       },
     ],
     sitemap: `${SITE.url}/sitemap.xml`,
