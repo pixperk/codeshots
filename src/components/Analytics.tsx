@@ -1,49 +1,61 @@
 /**
  * Counting visits, without counting people.
  *
- * Two parts, because one tool does not do both jobs.
+ * Two halves, because one tool does not do both jobs — and only one of them
+ * is in this file.
  *
- * Cloudflare Web Analytics is the first: page views, visits, paths,
- * referrers, countries, Core Web Vitals, with a real dashboard. It sets no
- * cookie and keeps no identifier — Cloudflare's own documentation is explicit
- * that it "does not track individual end users across our customers' Internet
- * properties" — which is exactly why it cannot tell a returning visitor from a
- * new one. That is not a setting that was left off; the information required
- * to answer it is deliberately never collected.
+ * **Page views and visits** are Cloudflare Web Analytics, and nothing here
+ * installs it. codeshots.app runs through the account that serves it, so
+ * Cloudflare injects its own beacon at the edge, into the HTML on the way out.
+ * That is worth stating plainly because the obvious-looking thing to do here
+ * is add the `<script>` tag from the dashboard, and doing that **counts every
+ * visit twice** — the edge's copy and ours would both fire. There is no token
+ * to paste for the same reason: a token only exists in the JS-snippet mode,
+ * and choosing that mode turns the automatic injection off.
  *
- * So the second part answers that one question and nothing else, in the
- * narrowest way it can be answered: `/px` reads a first-party flag and reports
- * "new" or "returning". The flag is the single character `1`. It is not an
- * identifier, it cannot be joined to anything, and it says nothing about who
- * you are — only that this browser has been here before. See `worker.ts`.
+ * It is invisible from the terminal, which is a good way to waste an hour:
+ * Cloudflare skips the injection for non-browser User-Agents, so `curl` sees
+ * no beacon on a page that demonstrably has one. Ask with a browser's UA and
+ * it is there.
  *
- * Both are omitted entirely from a build with no token, so a local `next dev`
- * and a fork of this repository send nothing anywhere.
+ * **New versus returning** is the half that lives here, because Web Analytics
+ * structurally cannot answer it. It is cookieless by design and keeps no
+ * identifier at all — Cloudflare's own documentation says it "does not track
+ * individual end users across our customers' Internet properties" — so it has
+ * no way to tell a browser it has seen before from one it has not. That is a
+ * deliberate property, not a missing feature.
+ *
+ * So `/px` answers that one question in the narrowest way it can be answered:
+ * it reads a first-party flag and reports "new" or "returning". The flag is
+ * the single character `1`. It is not an identifier, it cannot be joined to
+ * anything, and two visitors are indistinguishable in it. See `worker.ts`.
  */
-const TOKEN = process.env.NEXT_PUBLIC_CF_BEACON_TOKEN;
+
+/**
+ * The only host that has a `/px` to talk to.
+ *
+ * Everywhere else — `next dev`, a local build served statically, the test
+ * suites — there is no Worker behind the path, so the POST would 404. That is
+ * harmless in itself and not harmless in aggregate: a 404 is a console error
+ * in Chrome, and two of the suites fail a page that logs one. Naming the host
+ * keeps the counter off every surface that is not the site.
+ */
+const HOST = "codeshots.app";
 
 export function Analytics() {
-  if (!TOKEN) return null;
   return (
-    <>
-      <script
-        defer
-        src="https://static.cloudflareinsights.com/beacon.min.js"
-        data-cf-beacon={JSON.stringify({ token: TOKEN })}
-      />
-      {/*
-       * `keepalive` so the count survives somebody leaving immediately, which
-       * is the visit most worth counting and the one a plain fetch loses.
-       * It fails silently: a blocked request must never be visible on a page
-       * whose whole pitch is that it does not phone home with your code.
-       */}
-      <script
-        // biome-ignore lint: a one-line beacon costs less than a hydrated component
-        dangerouslySetInnerHTML={{
-          __html:
-            'try{fetch("/px",{method:"POST",credentials:"same-origin",keepalive:true}).catch(function(){})}catch(e){}',
-        }}
-      />
-    </>
+    <script
+      // One line of inline script, rather than a client component that would
+      // have to hydrate before it could count a visit that may already be over.
+      dangerouslySetInnerHTML={{
+        __html:
+          `if(location.hostname.endsWith(${JSON.stringify(HOST)})){` +
+          // `keepalive` so the count survives somebody leaving immediately,
+          // which is the visit most worth counting and the one a plain fetch
+          // loses. It fails silently: a blocked request must never be visible
+          // on a page whose whole pitch is that it does not phone home.
+          `try{fetch("/px",{method:"POST",credentials:"same-origin",keepalive:true}).catch(function(){})}catch(e){}}`,
+      }}
+    />
   );
 }
