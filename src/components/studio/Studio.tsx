@@ -826,9 +826,17 @@ export function Studio() {
             />
           ) : null}
 
-          {/* A code pane for the cases the overlay cannot serve: a tilted
-              window, or anyone who simply prefers a box. */}
-          {snippet.tilt !== "flat" || snippet.rotate !== 0 ? (
+          {/*
+           * A code pane for the cases the overlay cannot serve: a tilted
+           * window, or anyone who simply prefers a box.
+           *
+           * Never for a screenshot. The overlay is hidden when the window is
+           * turned because a transparent textarea cannot follow a transform,
+           * and this box is what replaces it — but a screenshot has no text to
+           * type into, so leaning one made a code editor slide up from the
+           * bottom of the screen holding code that is not on the canvas.
+           */}
+          {!snippet.shot && (snippet.tilt !== "flat" || snippet.rotate !== 0) ? (
             <div className="shrink-0 border-stage-rule border-t px-4 py-3">
               <label htmlFor="codepane" className="label mb-2 block text-stage-graphite">
                 {activePane?.title || "Code"}

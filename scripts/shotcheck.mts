@@ -83,6 +83,18 @@ if ((await padding.count()) > 0) {
   check("canvas controls still reach it", false, "no padding slider found");
 }
 
+// Leaning it must not slide a code editor up from the bottom of the screen.
+await page.getByRole("tab", { name: "Stage" }).click();
+await page.waitForTimeout(400);
+const leanLeft = page.getByRole("button", { name: "Left", exact: true });
+if ((await leanLeft.count()) > 0) {
+  await leanLeft.click();
+  await page.waitForTimeout(1200);
+  check("leaning it does not open a code box", (await page.locator("#codepane").count()) === 0);
+} else {
+  check("leaning it does not open a code box", false, "no lean control found");
+}
+
 // Named after itself, not after a code pane nobody can see.
 const dl = page.waitForEvent("download", { timeout: 30_000 });
 await page.getByRole("button", { name: /^Save$/ }).click();
