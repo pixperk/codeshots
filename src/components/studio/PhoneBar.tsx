@@ -85,14 +85,19 @@ export function PhoneBar({
         >
           {busy === "Exporting" ? "Saving…" : "Save image"}
         </button>
-        <button
-          type="button"
-          onClick={onFormat}
-          disabled={!tool || busy !== null}
-          className="min-w-0 flex-1 cursor-pointer truncate rounded-lg border border-stage-rule bg-stage-raised px-3 py-2.5 text-[13.5px] font-medium text-stage-ink transition-colors active:bg-stage-rule/40 disabled:opacity-40"
-        >
-          {busy === "Formatting" ? "Formatting…" : tool ? `Format with ${tool}` : "No formatter here"}
-        </button>
+        {/* No formatter with a screenshot on the canvas: there is no code for
+            it to reprint, and a button saying so is still a button about a
+            file that is not there. */}
+        {snippet.shot ? null : (
+          <button
+            type="button"
+            onClick={onFormat}
+            disabled={!tool || busy !== null}
+            className="min-w-0 flex-1 cursor-pointer truncate rounded-lg border border-stage-rule bg-stage-raised px-3 py-2.5 text-[13.5px] font-medium text-stage-ink transition-colors active:bg-stage-rule/40 disabled:opacity-40"
+          >
+            {busy === "Formatting" ? "Formatting…" : tool ? `Format with ${tool}` : "No formatter here"}
+          </button>
+        )}
       </div>
 
       <div className="flex items-baseline justify-between gap-3 px-4 pt-1 pb-2 sm:pt-3">

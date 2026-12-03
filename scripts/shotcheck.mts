@@ -66,6 +66,13 @@ check("no editor chrome is drawn over it", drawn.gutter === 0, `${drawn.gutter} 
 
 check("the way back is offered", (await page.getByRole("button", { name: "Back to code" }).count()) === 1);
 
+// A formatter reprints code, and there is no code here. The button claimed
+// there was, next to the name of the tool it would have used.
+check(
+  "the formatter stands down with a screenshot on the canvas",
+  (await page.getByRole("button", { name: /^Format/ }).count()) === 0,
+);
+
 // A canvas control still reaches it. If this breaks, the feature is a
 // separate product rather than the same one pointed at a new subject.
 // `width` is "100%" so the picture can fit its box; the viewBox is the

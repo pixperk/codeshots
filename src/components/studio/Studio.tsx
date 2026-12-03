@@ -650,24 +650,39 @@ export function Studio() {
           <Wordmark className="h-4 w-auto" tone="light" />
         </Link>
 
-        <div className="mx-1 hidden h-5 w-px bg-stage-rule sm:block" aria-hidden />
+        {/*
+         * The formatter, and only where there is something to format.
+         *
+         * With a screenshot on the canvas there is no code, no language and
+         * no formatter, so a Format button and the name of a formatter beside
+         * it are two claims about a file that does not exist. The same reason
+         * the gutter, the tab strip and the status bar stand down.
+         */}
+        {!snippet.shot ? (
+          <>
+            <div className="mx-1 hidden h-5 w-px bg-stage-rule sm:block" aria-hidden />
 
-        <button
-          type="button"
-          onClick={runFormat}
-          disabled={!tool || busy !== null}
-          title={tool ? `Reprint with ${tool} (⌘⇧F)` : `No formatter parses ${activePane?.lang}`}
-          className="hidden shrink-0 cursor-pointer rounded-md border border-stage-rule px-3 py-1.5 text-[13px] text-stage-ink transition-colors hover:border-stage-ink/40 hover:bg-stage-raised disabled:cursor-not-allowed disabled:opacity-40 sm:block"
-        >
-          {busy === "Formatting" ? "Formatting…" : "Format"}
-        </button>
-        {tool ? (
-          <span className="hidden shrink-0 text-[12px] text-stage-graphite lg:inline">{tool}</span>
-        ) : (
-          <span className="hidden shrink-0 text-[12px] text-stage-graphite/70 lg:inline" title="No formatter parses this language, so the code is left exactly as pasted">
-            highlight only
-          </span>
-        )}
+            <button
+              type="button"
+              onClick={runFormat}
+              disabled={!tool || busy !== null}
+              title={tool ? `Reprint with ${tool} (⌘⇧F)` : `No formatter parses ${activePane?.lang}`}
+              className="hidden shrink-0 cursor-pointer rounded-md border border-stage-rule px-3 py-1.5 text-[13px] text-stage-ink transition-colors hover:border-stage-ink/40 hover:bg-stage-raised disabled:cursor-not-allowed disabled:opacity-40 sm:block"
+            >
+              {busy === "Formatting" ? "Formatting…" : "Format"}
+            </button>
+            {tool ? (
+              <span className="hidden shrink-0 text-[12px] text-stage-graphite lg:inline">{tool}</span>
+            ) : (
+              <span
+                className="hidden shrink-0 text-[12px] text-stage-graphite/70 lg:inline"
+                title="No formatter parses this language, so the code is left exactly as pasted"
+              >
+                highlight only
+              </span>
+            )}
+          </>
+        ) : null}
 
         <div className="ml-auto flex items-center justify-end gap-1.5">
           {/*
