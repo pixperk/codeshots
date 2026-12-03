@@ -6,11 +6,12 @@
  * with a `Host:` header does not change that. The check would pass locally for
  * the wrong reason and the rule would first run for real in production.
  *
- * So the decision is a pure function of the URL, and this calls it directly.
+ * So the decision is a pure function of the URL, in `src/lib/canonical-host.ts`
+ * rather than in the Worker, and this calls it directly.
  *
  * Run: `npm run workercheck`.
  */
-import { redirectToApex } from "../worker.ts";
+import { canonicalRedirect } from "../src/lib/canonical-host";
 
 let failed = 0;
 
@@ -21,8 +22,8 @@ function check(what: string, got: string | null, want: string | null) {
 }
 
 const to = (href: string) => {
-  const res = redirectToApex(new URL(href));
-  return res ? `${res.status} ${res.headers.get("Location")}` : null;
+  const target = canonicalRedirect(href);
+  return target ? `301 ${target}` : null;
 };
 
 check("www is sent to the apex", to("https://www.codeshots.app/"), "301 https://codeshots.app/");
