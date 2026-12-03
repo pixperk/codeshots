@@ -163,6 +163,32 @@ export type Snippet = {
   shot?: Shot;
   /** Only meaningful with a device, where the screen has its own shape. */
   shotFit: ShotFit;
+
+  /**
+   * The row along the top of a handset screen.
+   *
+   * Drawn over whatever is on the screen, code or screenshot alike, because on
+   * a real phone it is. It was fixed at 9:41 with four bars and a full
+   * battery, which is the Apple keynote default and fine until somebody wants
+   * their own: a screenshot taken at 2am reads differently with 2:14 and a
+   * red battery on it than with a showroom 9:41.
+   */
+  status: StatusBar;
+};
+
+export type StatusBar = {
+  /** Whatever they type. Not a clock: an export is a file, and a file is read later. */
+  time: string;
+  /** 0 to 100. Under 20 it turns red, as a phone's does. */
+  battery: number;
+  /** Bars lit, 0 to 4. */
+  signal: number;
+  wifi: boolean;
+  bluetooth: boolean;
+  /** The bell with a line through it: the phone is on silent. */
+  silent: boolean;
+  /** Something is playing. */
+  music: boolean;
 };
 
 /**
@@ -321,6 +347,9 @@ export const DEFAULT_SNIPPET: Snippet = {
    * say so in one click.
    */
   shotFit: "fill",
+  // 9:41 is the time Apple has shown in every keynote since the first iPhone,
+  // so it is the one time nobody reads as a real one.
+  status: { time: "9:41", battery: 100, signal: 4, wifi: true, bluetooth: false, silent: false, music: false },
   /*
    * The first picture anybody sees is this one, and the promise on the landing
    * page is "get one worth posting". A flat window on a flat canvas is not

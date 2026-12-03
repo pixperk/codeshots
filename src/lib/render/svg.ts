@@ -1423,36 +1423,111 @@ function phoneShell(
     const sfs = Math.max(9, 13 * k);
     const sy = m.windowInShellY + (spec.cutout === "pill" ? 27 * k : 19 * k) + sfs * 0.36;
     const fg = "#FFFFFF";
-    over.push(
-      uiText(m.windowInShellX + screenW * 0.085, sy, "9:41", sfs, fg, ' font-weight="600" opacity="0.92"'),
-    );
+    const st = snippet.status;
+    if (st.time.trim()) {
+      over.push(
+        uiText(
+          m.windowInShellX + screenW * 0.085,
+          sy,
+          st.time.trim(),
+          sfs,
+          fg,
+          ' font-weight="600" opacity="0.92"',
+        ),
+      );
+    }
 
     // Signal, then wifi, then a battery: drawn, not lettered, so they do not
     // depend on an emoji font being present wherever this is opened.
     let ix = m.windowInShellX + screenW - sfs * 0.9;
     const bw = sfs * 1.7;
     const bh = sfs * 0.8;
+    /*
+     * The battery fills to the charge it is given, and turns red when low.
+     *
+     * The fill used to be a fixed 62% of the shell whatever the number said,
+     * which is the kind of detail that is invisible until somebody sets 10 and
+     * sees a battery that is nearly full.
+     */
+    const charge = Math.max(0, Math.min(100, st.battery));
+    const low = charge <= 20;
+    const inner = bw - bh * 0.4;
     over.push(
       `<rect x="${n(ix - bw)}" y="${n(sy - bh * 0.85)}" width="${n(bw)}" height="${n(bh)}" rx="${n(
         bh * 0.3,
       )}" fill="none" stroke="${fg}" stroke-opacity="0.65" stroke-width="${n(Math.max(0.8, k))}"/>`,
-      `<rect x="${n(ix - bw + bh * 0.2)}" y="${n(sy - bh * 0.65)}" width="${n(bw * 0.62)}" height="${n(
-        bh * 0.6,
-      )}" rx="${n(bh * 0.16)}" fill="${fg}" fill-opacity="0.85"/>`,
+      // The cap on the end, which is what makes it read as a battery rather
+      // than as a rounded rectangle with something in it.
+      `<rect x="${n(ix + bh * 0.06)}" y="${n(sy - bh * 0.52)}" width="${n(bh * 0.14)}" height="${n(
+        bh * 0.34,
+      )}" rx="${n(bh * 0.07)}" fill="${fg}" fill-opacity="0.65"/>`,
+      charge > 0
+        ? `<rect x="${n(ix - bw + bh * 0.2)}" y="${n(sy - bh * 0.65)}" width="${n(
+            Math.max(bh * 0.18, inner * (charge / 100)),
+          )}" height="${n(bh * 0.6)}" rx="${n(bh * 0.16)}" fill="${
+            low ? "#FF453A" : fg
+          }" fill-opacity="${low ? 1 : 0.85}"/>`
+        : "",
     );
     ix -= bw + sfs * 0.5;
-    // Wifi: three arcs and a dot.
-    over.push(
-      `<g transform="translate(${n(ix - sfs)} ${n(sy - sfs * 0.78)}) scale(${n(sfs / 24)})" fill="none" stroke="${fg}" stroke-opacity="0.75" stroke-width="2.2" stroke-linecap="round"><path d="M2 8.5a16 16 0 0 1 20 0M5.5 12.5a11 11 0 0 1 13 0M9 16.5a6 6 0 0 1 6 0"/><circle cx="12" cy="20" r="1.1" fill="${fg}" stroke="none"/></g>`,
-    );
-    ix -= sfs * 1.6;
-    // Signal: four rising bars.
+
+    /*
+     * The optional indicators, in the order a handset puts them: nearest the
+     * battery first, working left.
+     *
+     * Each is drawn in a 24-unit box and scaled, so one number sets the size
+     * of all of them and they line up without being nudged individually. They
+     * are off by default: a status row carrying every symbol at once is not a
+     * phone anybody is holding.
+     */
+    const glyph = (d: string, width = 1.0, filled = "") => {
+      const g = `<g transform="translate(${n(ix - sfs)} ${n(sy - sfs * 0.78)}) scale(${n(
+        sfs / 24,
+      )})" fill="none" stroke="${fg}" stroke-opacity="0.8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}${filled}</g>`;
+      ix -= sfs * width + sfs * 0.28;
+      return g;
+    };
+
+    if (st.bluetooth) {
+      // The rune, as one continuous stroke.
+      over.push(glyph(`<path d="M7 7l10 10-5 5V2l5 5L7 17"/>`, 0.9));
+    }
+    if (st.music) {
+      over.push(
+        glyph(
+          `<path d="M9 18V5l11-2v13"/>`,
+          1.0,
+          `<circle cx="6" cy="18" r="3" fill="${fg}" fill-opacity="0.8" stroke="none"/><circle cx="17" cy="16" r="3" fill="${fg}" fill-opacity="0.8" stroke="none"/>`,
+        ),
+      );
+    }
+    if (st.silent) {
+      over.push(
+        glyph(
+          `<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="M3 3l18 18"/>`,
+          1.05,
+        ),
+      );
+    }
+
+    // Wifi: three arcs and a dot. Dropped entirely when it is off rather than
+    // drawn struck through, which is what a phone does.
+    if (st.wifi) {
+      over.push(
+        `<g transform="translate(${n(ix - sfs)} ${n(sy - sfs * 0.78)}) scale(${n(sfs / 24)})" fill="none" stroke="${fg}" stroke-opacity="0.75" stroke-width="2.2" stroke-linecap="round"><path d="M2 8.5a16 16 0 0 1 20 0M5.5 12.5a11 11 0 0 1 13 0M9 16.5a6 6 0 0 1 6 0"/><circle cx="12" cy="20" r="1.1" fill="${fg}" stroke="none"/></g>`,
+      );
+      ix -= sfs * 1.6;
+    }
+
+    // Signal: four rising bars, lit up to the strength given. The unlit ones
+    // stay, faintly, because a phone with two bars shows four and lights two.
+    const bars = Math.max(0, Math.min(4, Math.round(st.signal)));
     for (let i = 0; i < 4; i++) {
       const h = sfs * (0.26 + i * 0.18);
       over.push(
         `<rect x="${n(ix - sfs + i * sfs * 0.27)}" y="${n(sy - h)}" width="${n(sfs * 0.17)}" height="${n(
           h,
-        )}" rx="${n(sfs * 0.06)}" fill="${fg}" fill-opacity="${i < 3 ? 0.85 : 0.35}"/>`,
+        )}" rx="${n(sfs * 0.06)}" fill="${fg}" fill-opacity="${i < bars ? 0.85 : 0.28}"/>`,
       );
     }
   }

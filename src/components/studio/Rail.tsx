@@ -686,6 +686,68 @@ function StagePanel({ snippet, update }: RailProps) {
           </>
         ) : null}
 
+        {/*
+         * The status row, which only a handset has.
+         *
+         * It draws over whatever is on the screen, code or screenshot alike,
+         * because on a real phone it does. Fixed at 9:41 with four bars and a
+         * full battery it read as a showroom demo; a screenshot taken at 2am
+         * says something different with 2:14 and a red battery on it.
+         */}
+        {family === "phone" ? (
+          <>
+            <TextInput
+              label="Time"
+              value={snippet.status.time}
+              placeholder="9:41"
+              maxLength={12}
+              onChange={(time) => update({ status: { ...snippet.status, time } })}
+            />
+            <Slider
+              label="Battery"
+              value={snippet.status.battery}
+              min={0}
+              max={100}
+              step={5}
+              display={`${snippet.status.battery}%`}
+              onChange={(battery) => update({ status: { ...snippet.status, battery } })}
+            />
+            <Slider
+              label="Signal"
+              value={snippet.status.signal}
+              min={0}
+              max={4}
+              step={1}
+              display={snippet.status.signal === 0 ? "No service" : `${snippet.status.signal} bars`}
+              onChange={(signal) => update({ status: { ...snippet.status, signal } })}
+            />
+            <Toggle
+              label="Wi-Fi"
+              checked={snippet.status.wifi}
+              onChange={(wifi) => update({ status: { ...snippet.status, wifi } })}
+            />
+            {/* Off by default: a row carrying every symbol at once is not a
+                phone anybody is holding. */}
+            <Toggle
+              label="Bluetooth"
+              checked={snippet.status.bluetooth}
+              onChange={(bluetooth) => update({ status: { ...snippet.status, bluetooth } })}
+            />
+            <Toggle
+              label="Playing"
+              hint="The note a phone shows while something is playing."
+              checked={snippet.status.music}
+              onChange={(music) => update({ status: { ...snippet.status, music } })}
+            />
+            <Toggle
+              label="Silent"
+              hint="The bell with a line through it."
+              checked={snippet.status.silent}
+              onChange={(silent) => update({ status: { ...snippet.status, silent } })}
+            />
+          </>
+        ) : null}
+
         {snippet.device === "browser" ? (
           <TextInput
             label="Address"
