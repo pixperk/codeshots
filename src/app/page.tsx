@@ -299,14 +299,30 @@ function Footer() {
              * this into a verifiable claim of authorship rather than a
              * decoration, so both of these carry it.
              */}
-            {/* A personal site has no mark, so it gets the empty slot rather
-                than a stand-in glyph: the labels below it still line up, and
-                nothing is invented to fill a gap. */}
+            {/*
+             * The site's own favicon, vendored rather than hotlinked for the
+             * same reason the avatar is. It is a real mark — the one that
+             * appears in the tab when you get there — so it belongs here more
+             * than any stand-in glyph would, and it is a different mark from
+             * the avatar below on purpose: that one stands for the person,
+             * this one for the site.
+             */}
             <FooterLink
               href="https://pixperk.tech"
               external
               rel="me noreferrer"
-              mark={<span className="block size-4" />}
+              mark={
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src="/brand/pixperk-site.png"
+                  alt=""
+                  width={16}
+                  height={16}
+                  loading="lazy"
+                  decoding="async"
+                  className="size-4"
+                />
+              }
             >
               pixperk.tech
             </FooterLink>
@@ -324,34 +340,62 @@ function Footer() {
           </FooterColumn>
         </div>
 
-        <div className="mt-12 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-rule border-t pt-6 text-support text-graphite">
-          <p>
-            Made by{" "}
-            <a
-              href="https://x.com/pixperk"
-              target="_blank"
-              rel="me noreferrer"
-              className="text-chalk underline-offset-4 transition-colors hover:text-mark hover:underline"
-            >
-              @pixperk
-            </a>
-          </p>
+        <div className="mt-12 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-rule border-t pt-6 text-support text-graphite">
+          <a
+            href="https://pixperk.tech"
+            target="_blank"
+            rel="me noreferrer"
+            className="group inline-flex items-center gap-3 transition-colors hover:text-chalk"
+          >
+            {/*
+             * Served from here, not hotlinked from pixperk.tech.
+             *
+             * A face loaded across origins is a request this page does not
+             * control: it can be slow, it can be blocked by a tracker blocker
+             * that cannot tell an avatar from a pixel, and it breaks for good
+             * the day the other site reorganises its assets. Twenty kilobytes
+             * is a cheap price for a footer that cannot be broken from
+             * elsewhere.
+             */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/pixperk.jpg"
+              alt=""
+              width={28}
+              height={28}
+              loading="lazy"
+              decoding="async"
+              className="size-7 shrink-0 rounded-full ring-1 ring-rule-strong transition-transform group-hover:-rotate-6"
+            />
+            {/*
+             * Not "made with love".
+             *
+             * Every footer says that, which is how you can tell it is costing
+             * nobody anything to say. This one states the one fact that makes
+             * this product different from a screenshot tool — nothing here is
+             * captured, it is drawn — and it is funnier for being true.
+             */}
+            <span>
+              Drawn, never screenshotted{" "}
+              <span className="text-chalk underline-offset-4 group-hover:underline">by @pixperk</span>
+            </span>
+          </a>
+
           {/*
-           * The one ask on the page, and it is deliberately the quietest thing
-           * on it: same size as the colophon, no accent, no button, no cup.
-           * A free tool may say once where its author is; saying it loudly is
-           * how a free tool starts to feel like a trial.
+           * The one ask on the page, and deliberately the quietest thing on
+           * it: colophon size, no accent, no filled button. A free tool may
+           * say once where its author is; saying it loudly is how a free tool
+           * starts to feel like a trial.
            */}
-          <p>
-            <a
-              href="https://www.buymeacoffee.com/pixperk"
-              target="_blank"
-              rel="noreferrer"
-              className="underline-offset-4 transition-colors hover:text-chalk hover:underline"
-            >
-              Buy me a coffee
-            </a>
-          </p>
+          <a
+            href="https://www.buymeacoffee.com/pixperk"
+            target="_blank"
+            rel="noreferrer"
+            className="group inline-flex items-center gap-2 transition-colors hover:text-chalk"
+          >
+            <BrandMark name="buymeacoffee" className="size-4 shrink-0 opacity-70 transition-opacity group-hover:opacity-100" />
+            <span className="underline-offset-4 group-hover:underline">Buy me a coffee</span>
+          </a>
         </div>
       </div>
     </footer>
