@@ -15,11 +15,13 @@ import { indentStyleOf, languageLabel, promptFor } from "../languages";
 import type { ChromePalette } from "../themes";
 import { glassify, luminance, mix } from "../themes";
 import { type StatusContext, editorStyle, modeSegments } from "../editors";
-import { type LineMark, type Pane, type Snippet, isShotOnly } from "../snippet";
+import { fitRect, shapesFor } from "../annotate";
+import { type LineMark, type Pane, type Shot, type Snippet, isShotOnly } from "../snippet";
 import {
   type GroupBox,
   type Metrics,
   type PaneLines,
+  type Box,
   type RenderLine,
   SHADOW_EXTENT,
   codePadX,
@@ -114,6 +116,55 @@ function fitText(text: string, size: number, max: number): string {
 /** What the right-hand status group needs, labels plus the gaps between. */
 function rightGroupWidth(labels: string[], size: number, fs: number): number {
   return labels.reduce((total, label) => total + uiWidth(label, size) + fs * 1.1, 0);
+}
+
+/**
+ * The boxes, arrows, text and highlights somebody drew on a picture.
+ *
+ * Placed through the same transform as the image itself, worked out as
+ * numbers rather than left to SVG, because the marks are stored as fractions
+ * of the picture and the picture is drawn into a box it may not be the shape
+ * of. Putting them through anything else would leave an arrow pointing a
+ * little to the left of what it was aimed at, and the error would grow with
+ * the mismatch.
+ *
+ * Clipped to the pane, so a mark on a picture that spills past its pane is cut
+ * off where the picture is.
+ */
+function marks(shot: Shot, box: Box, snippet: Snippet): string {
+  if (!shot.marks?.length) return "";
+
+  // The same transform the image itself goes through, worked out as numbers:
+  // the marks are fractions of the picture, and the picture is drawn into a
+  // box it is probably not the shape of.
+  const area = fitRect(box, shot.w, shot.h, snippet.shotFit);
+
+  return shot.marks
+    .flatMap((mark) => shapesFor(mark, area))
+    .map((shape) => {
+      if (shape.kind === "text") {
+        return uiText(shape.x, shape.y, shape.text, shape.size, shape.fill, ' font-weight="600"');
+      }
+
+      const opacity = shape.opacity !== undefined ? ` opacity="${n(shape.opacity)}"` : "";
+
+      if (shape.kind === "rect") {
+        return (
+          `<rect x="${n(shape.x)}" y="${n(shape.y)}" width="${n(shape.w)}" height="${n(shape.h)}" rx="${n(shape.r)}"` +
+          ` fill="${shape.fill ?? "none"}"` +
+          (shape.stroke ? ` stroke="${shape.stroke}" stroke-width="${n(shape.width ?? 2)}"` : "") +
+          `${opacity}/>`
+        );
+      }
+
+      return (
+        `<path d="${shape.d}" fill="${shape.fill ?? "none"}"` +
+        (shape.stroke ? ` stroke="${shape.stroke}" stroke-width="${n(shape.width ?? 2)}"` : "") +
+        (shape.round ? ' stroke-linecap="round" stroke-linejoin="round"' : "") +
+        `${opacity}/>`
+      );
+    })
+    .join("");
 }
 
 /** A UI label, set in the interface face rather than the code face. */
@@ -916,6 +967,7 @@ function codeBody(group: GroupBox, snippet: Snippet, m: Metrics, p: ChromePalett
       `<image href="${esc(group.pane.shot.src)}" x="${n(box.x)}" y="${n(bodyTop)}" width="${n(box.w)}" height="${n(
         bodyH,
       )}" preserveAspectRatio="xMidYMid ${snippet.shotFit === "fit" ? "meet" : "slice"}"/>`,
+      marks(group.pane.shot, { x: box.x, y: bodyTop, w: box.w, h: bodyH }, snippet),
     );
     if (group.captionH) out.push(caption(group, snippet, p));
     return out.join("");

@@ -1,3 +1,4 @@
+import type { Mark } from "./annotate";
 import { DEFAULT_BACKGROUND } from "./backgrounds";
 import { defaultFilename, extensionFor } from "./languages";
 import { DEFAULT_FONT_ID } from "./fonts";
@@ -219,6 +220,19 @@ export type Shot = {
   h: number;
   /** What a screen reader is told it is. */
   alt: string;
+  /**
+   * Boxes, arrows, text and highlights drawn over the picture.
+   *
+   * Vector, and kept that way: they are drawn by the renderer into the export
+   * rather than painted into the raster, so they stay crisp at any size and
+   * can still be moved afterwards. An arrow is almost never in the right place
+   * the first time.
+   *
+   * Redaction is deliberately not one of these. Painting a black box over an
+   * image leaves the image underneath it in the file, which is a covering
+   * rather than a redaction, so that one burns into the pixels instead.
+   */
+  marks?: Mark[];
   /**
    * The image as it arrived, kept only while it has been cropped since.
    *

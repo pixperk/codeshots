@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CropOverlay } from "./CropOverlay";
+import { MarkLayer } from "./MarkLayer";
 import { StretchHandles } from "./StretchHandles";
+import { MARK_COLOURS, type Mark, type MarkKind, redact, remap } from "@/lib/annotate";
 import { type Rect, type Transform, asArrived, cropShot, findTrim, sane, transformShot } from "@/lib/crop";
 import type { Device, ShellColors } from "@/lib/frames";
 import type { Metrics } from "@/lib/render/layout";
@@ -37,11 +39,21 @@ import type { Shot, ShotFit } from "@/lib/snippet";
  * makes a 704-wide screenshot sit in a 19.5:9 screen.
  */
 
-type Tool = "crop" | "transform";
+type Tool = "crop" | "transform" | "mark";
 
 const TOOLS: Array<{ id: Tool; label: string; hint: string }> = [
   { id: "crop", label: "Crop", hint: "Drag a rectangle, then press Apply" },
   { id: "transform", label: "Stretch and turn", hint: "Drag the edges. Corners keep the proportions; hold Shift to stretch" },
+  { id: "mark", label: "Mark up", hint: "Drag to draw. Click a mark to move or remove it" },
+];
+
+/** What a drag draws. Redaction is last, because it cannot be undone. */
+const MARK_KINDS: Array<{ id: MarkKind | "redact"; label: string }> = [
+  { id: "box", label: "Box" },
+  { id: "arrow", label: "Arrow" },
+  { id: "text", label: "Text" },
+  { id: "highlight", label: "Highlight" },
+  { id: "redact", label: "Redact" },
 ];
 
 /** A rectangle in the composition's own pixels. */
@@ -191,6 +203,10 @@ export function ImageEditor({
   /** The rectangle currently drawn, so Apply knows what it would apply. */
   const [cropRect, setCropRect] = useState<Rect | null>(null);
 
+  const [markKind, setMarkKind] = useState<MarkKind | "redact">("box");
+  const [markColour, setMarkColour] = useState<string>(MARK_COLOURS[0].id);
+  const [selectedMark, setSelectedMark] = useState<string | null>(null);
+
   /**
    * A stretch and a turn being considered, not yet baked.
    *
@@ -229,7 +245,13 @@ export function ImageEditor({
         say("That is the whole image, so nothing was cropped.");
         return;
       }
-      const next = await apply("Cropping", () => cropShot(shot, rect));
+      const next = await apply("Cropping", () =>
+        cropShot(shot, rect).then((cropped) =>
+          // The marks are fractions of the picture, so cutting the picture
+          // changes what every fraction refers to. They move with it.
+          cropped ? { ...cropped, marks: remap(shot.marks, rect, { w: shot.w, h: shot.h }) } : cropped,
+        ),
+      );
       if (next) say(`Cropped to ${next.w} × ${next.h}. The removed pixels are gone from the export.`);
     },
     [shot, apply, say],
@@ -329,6 +351,47 @@ export function ImageEditor({
   /** Display pixels per image pixel, which is all the handles need to know. */
   const perPixel = { x: (stage.image.w * k) / bound.w, y: (stage.image.h * k) / bound.h };
 
+  const setMarks = useCallback(
+    (next: Mark[]) => onChange({ ...shot, marks: next.length ? next : undefined }),
+    [shot, onChange],
+  );
+
+  // Memoised only so the callbacks below keep a stable identity: `?? []`
+  // makes a new array every render.
+  const marks = useMemo(() => shot.marks ?? [], [shot.marks]);
+  const selected = marks.find((mark) => mark.id === selectedMark) ?? null;
+
+  /**
+   * Burn a rectangle out of the picture.
+   *
+   * Applied at once and not as a mark, because a mark is drawn *over* the
+   * image and leaves it intact underneath — which is a covering, not a
+   * redaction, and anybody opening the exported file gets back whatever was
+   * supposedly hidden.
+   */
+  const applyRedaction = useCallback(
+    async (area: { x: number; y: number; w: number; h: number }) => {
+      onBusy("Redacting");
+      const next = await redact(shot, [
+        { x: area.x * shot.w, y: area.y * shot.h, w: area.w * shot.w, h: area.h * shot.h },
+      ]);
+      onBusy(null);
+      if (!next) {
+        say("That could not be redacted.", "warn");
+        return;
+      }
+      onChange(next);
+      say("Redacted. Those pixels are gone from the image, not covered over.");
+    },
+    [shot, onChange, onBusy, say],
+  );
+
+  const removeSelected = useCallback(() => {
+    if (!selectedMark) return;
+    setMarks(marks.filter((m) => m.id !== selectedMark));
+    setSelectedMark(null);
+  }, [selectedMark, marks, setMarks]);
+
   /** Whether the rectangle drawn would actually remove anything. */
   const cropped = cropRect !== null && (Math.round(cropRect.w) < shot.w || Math.round(cropRect.h) < shot.h);
 
@@ -378,13 +441,26 @@ export function ImageEditor({
   useEffect(() => {
     if (tool === "crop") return;
     function key(e: KeyboardEvent) {
+      // Not while they are typing a label into the toolbar.
+      const el = e.target as HTMLElement | null;
+      const typing = Boolean(el?.closest?.("input, textarea"));
+
+      if ((e.key === "Delete" || e.key === "Backspace") && !typing && selectedMark) {
+        e.preventDefault();
+        removeSelected();
+        return;
+      }
       if (e.key !== "Escape") return;
       e.preventDefault();
+      if (selectedMark) {
+        setSelectedMark(null);
+        return;
+      }
       onClose();
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [tool, onClose]);
+  }, [tool, onClose, selectedMark, removeSelected]);
 
   const active = TOOLS.find((t) => t.id === tool);
 
@@ -508,6 +584,87 @@ export function ImageEditor({
             >
               Apply
             </button>
+          </>
+        ) : tool === "mark" ? (
+          <>
+            <div role="group" aria-label="What to draw" className="flex gap-1 rounded-md bg-stage-raised p-1">
+              {MARK_KINDS.map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  aria-pressed={markKind === k.id}
+                  onClick={() => {
+                    setMarkKind(k.id);
+                    /*
+                     * And nothing stays selected.
+                     *
+                     * A new mark is selected the moment it is drawn, which is
+                     * what makes Remove and the label field work on it — but
+                     * it also meant that choosing a colour for the *next*
+                     * mark recoloured the last one instead. Reaching for a
+                     * different kind is the clearest signal that the previous
+                     * mark is finished with.
+                     */
+                    setSelectedMark(null);
+                  }}
+                  className={`cursor-pointer rounded px-2.5 py-1 text-[12px] transition-colors ${
+                    markKind === k.id
+                      ? k.id === "redact"
+                        ? "bg-mark font-medium text-chalk"
+                        : "bg-stage-ink font-medium text-stage"
+                      : "text-stage-graphite hover:text-stage-ink"
+                  }`}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+
+            {markKind === "redact" ? (
+              <span className="text-[12.5px] text-mark">
+                Drag over anything secret. Those pixels are destroyed, not covered.
+              </span>
+            ) : (
+              <div role="group" aria-label="Colour" className="flex items-center gap-1">
+                {MARK_COLOURS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-label={c.label}
+                    aria-pressed={markColour === c.id}
+                    onClick={() => {
+                      setMarkColour(c.id);
+                      // Recolouring whatever is selected, because that is what
+                      // anybody pressing a colour with something selected
+                      // means by it.
+                      if (selected) setMarks(marks.map((m) => (m.id === selected.id ? { ...m, colour: c.id } : m)));
+                    }}
+                    className={`size-5 cursor-pointer rounded-full transition-transform ${
+                      markColour === c.id ? "scale-110 ring-2 ring-stage-ink ring-offset-2 ring-offset-stage" : ""
+                    }`}
+                    style={{ background: c.id }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {selected?.kind === "text" ? (
+              <input
+                type="text"
+                aria-label="Text"
+                autoFocus
+                value={selected.text ?? ""}
+                onChange={(e) =>
+                  setMarks(marks.map((m) => (m.id === selected.id ? { ...m, text: e.target.value } : m)))
+                }
+                placeholder="Type the label"
+                className="w-[200px] rounded-md border border-stage-rule bg-stage-raised px-2.5 py-1.5 text-[12.5px] text-stage-ink outline-none placeholder:text-stage-graphite/70 focus-visible:border-stage-ink/40"
+              />
+            ) : null}
+
+            <span className="flex-1" />
+            {selected ? <Chip label="Remove" onClick={() => removeSelected()} /> : null}
+            {marks.length ? <Chip label="Clear all" onClick={() => setMarks([])} /> : null}
           </>
         ) : (
           <>
@@ -708,6 +865,32 @@ export function ImageEditor({
             <div className="absolute" style={inner}>
               {tool === "transform" ? (
                 <StretchHandles size={{ w: view.w, h: view.h }} perPixel={perPixel} angle={view.angle} onSize={stretch} />
+              ) : null}
+              {tool === "mark" ? (
+                <MarkLayer
+                  marks={marks}
+                  kind={markKind === "redact" ? "box" : markKind}
+                  colour={markColour}
+                  selected={selectedMark}
+                  onSelect={setSelectedMark}
+                  onCreate={(made) => {
+                    setMarks([...marks, made]);
+                    setSelectedMark(made.id);
+                  }}
+                  onMove={(id, dx, dy) =>
+                    setMarks(
+                      marks.map((m) =>
+                        m.id === id ? { ...m, x: m.x + dx, y: m.y + dy, x2: m.x2 + dx, y2: m.y2 + dy } : m,
+                      ),
+                    )
+                  }
+                  redacting={markKind === "redact"}
+                  onRedact={(area) => void applyRedaction(area)}
+                  // The picture's drawn size, so a mark is drawn at the scale
+                  // it will be drawn at in the export.
+                  width={(stage.image.w * k * view.w) / bound.w}
+                  height={(stage.image.h * k * view.h) / bound.h}
+                />
               ) : null}
               {tool === "crop" ? (
                 <CropOverlay

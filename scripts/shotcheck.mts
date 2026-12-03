@@ -421,6 +421,92 @@ await page.getByRole("button", { name: /^Save$/ }).click();
 const file = await dl;
 check("the export is named after the screenshot", file.suggestedFilename() === "dashboard.png", file.suggestedFilename());
 
+// --- marking it up -------------------------------------------------------
+/*
+ * Marks are vector and go into the export as vector, so they stay crisp and
+ * stay editable. Redaction is the one that is not: see below.
+ */
+const survivedMarksBase = await naturalOf();
+await page.getByRole("main").getByRole("button", { name: "Edit image" }).click();
+await page.waitForTimeout(800);
+await page.getByRole("button", { name: "Mark up" }).click();
+await page.waitForTimeout(500);
+
+const picture = await page.locator('[data-frame="image"]').boundingBox();
+async function dragOn(x1: number, y1: number, x2: number, y2: number) {
+  if (!picture) return;
+  await page.mouse.move(picture.x + picture.width * x1, picture.y + picture.height * y1);
+  await page.mouse.down();
+  await page.mouse.move(picture.x + picture.width * x2, picture.y + picture.height * y2, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+}
+
+await dragOn(0.1, 0.1, 0.4, 0.3);
+await page.getByRole("button", { name: "Arrow" }).click();
+await dragOn(0.75, 0.2, 0.5, 0.45);
+await page.getByRole("button", { name: "Text" }).click();
+await dragOn(0.15, 0.82, 0.15, 0.82);
+await page.getByRole("textbox", { name: "Text" }).fill("the slow one");
+await page.waitForTimeout(800);
+
+const drawn2 = await page.evaluate(() => {
+  const svg = document.querySelector('[aria-label="Snippet preview"] svg');
+  return {
+    boxes: svg?.querySelectorAll('rect[stroke="#E5484D"]').length ?? 0,
+    arrowheads: svg?.querySelectorAll('path[fill="#E5484D"]').length ?? 0,
+    labelled: [...(svg?.querySelectorAll("text") ?? [])].some((t) => t.textContent === "the slow one"),
+  };
+});
+check("a box, an arrow and a label reach the export", drawn2.boxes === 1 && drawn2.arrowheads === 1 && drawn2.labelled, JSON.stringify(drawn2));
+
+// Vector, not painted into the picture: the raster is untouched by a mark.
+const afterMarks = await naturalOf();
+check(
+  "marks do not touch the raster, so they stay editable",
+  afterMarks !== null && survivedMarksBase !== null && afterMarks.w === survivedMarksBase.w,
+  `${afterMarks?.w} against ${survivedMarksBase?.w}`,
+);
+
+/*
+ * Redaction, which is the one that has to destroy.
+ *
+ * A black rectangle drawn over an image in the export is a covering, not a
+ * redaction: the picture underneath is still in the file and anybody who opens
+ * it recovers whatever was supposedly hidden. This is the assertion that the
+ * pixels are actually gone — the raster is re-encoded, so its data URL changes
+ * even though its dimensions do not.
+ */
+const beforeRedaction = await page.evaluate(
+  () => document.querySelector('[aria-label="Snippet preview"] svg image')?.getAttribute("href")?.length ?? 0,
+);
+await page.getByRole("button", { name: "Redact" }).click();
+await page.waitForTimeout(400);
+await dragOn(0.3, 0.45, 0.7, 0.6);
+await page.waitForTimeout(2500);
+
+const redacted = await page.evaluate(() => {
+  const href = document.querySelector('[aria-label="Snippet preview"] svg image')?.getAttribute("href") ?? "";
+  return { length: href.length, rects: document.querySelectorAll('[aria-label="Snippet preview"] svg rect').length };
+});
+check(
+  "a redaction re-encodes the picture rather than covering it",
+  redacted.length > 0 && redacted.length !== beforeRedaction,
+  `${redacted.length} against ${beforeRedaction} before`,
+);
+const stillSameSize = await naturalOf();
+check(
+  "and it does not resize the picture doing it",
+  stillSameSize !== null && afterMarks !== null && stillSameSize.w === afterMarks.w && stillSameSize.h === afterMarks.h,
+  `${stillSameSize?.w}x${stillSameSize?.h}`,
+);
+
+// Clear the marks again: everything after this expects a plain picture.
+await page.getByRole("button", { name: "Clear all" }).click();
+await page.waitForTimeout(800);
+await page.getByRole("button", { name: "Done" }).click();
+await page.waitForTimeout(800);
+
 // --- it survives leaving ------------------------------------------------
 /*
  * A composition holding a screenshot cannot go in a link: the whole picture
