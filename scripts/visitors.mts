@@ -11,10 +11,19 @@
  * its own: it is queried with SQL over an HTTP endpoint, which is what this
  * does, so the answer is one command rather than a dashboard tab.
  *
- * Needs two values in the environment, the same two the deploy uses:
+ * Needs two values, read from `.env.local` if it is there:
  *
- *   CLOUDFLARE_ACCOUNT_ID   the account the Worker is deployed to
- *   CLOUDFLARE_API_TOKEN    a token with Account Analytics: Read
+ *   CLOUDFLARE_ACCOUNT_ID=...
+ *   CLOUDFLARE_API_TOKEN=...
+ *
+ * The token is *not* the one the deploy uses. That one is scoped to editing
+ * Workers and cannot read analytics; this one needs Account Analytics: Read
+ * and nothing else, which is the least it can be given and still answer.
+ *
+ * `.env.local` is covered by the `.env*` rule in .gitignore, so a token put
+ * there cannot be committed by accident — which is the whole reason the file
+ * is read at all rather than the value being pasted onto a command line,
+ * where it would sit in shell history for ever.
  *
  * Run: `npm run visitors`, or `npm run visitors -- 30` for the last 30 days.
  */
@@ -25,8 +34,11 @@ const DATASET = "codeshots_visits";
 const days = Number(process.argv[2] ?? 7);
 
 if (!ACCOUNT || !TOKEN) {
-  console.error("Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN first.");
-  console.error("The token needs Account Analytics: Read.");
+  console.error("\nPut these in .env.local, in the project root:\n");
+  console.error("  CLOUDFLARE_ACCOUNT_ID=...");
+  console.error("  CLOUDFLARE_API_TOKEN=...\n");
+  console.error("The token needs Account Analytics: Read, and is not the deploy token.");
+  console.error("Make one at https://dash.cloudflare.com/profile/api-tokens\n");
   process.exit(1);
 }
 
