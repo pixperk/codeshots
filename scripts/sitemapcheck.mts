@@ -1,5 +1,5 @@
 /**
- * Every URL in the sitemap is a page that exists.
+ * What crawlers are told, checked against what is actually there.
  *
  * This is checked rather than assumed because it was wrong, silently, from the
  * first deploy: the sitemap was built from the language *picker's* list and the
@@ -13,6 +13,23 @@
  * serve it.
  *
  * Run: `npm run sitemapcheck`, after a build.
+ *
+ * Three things, all of which have been wrong here at once:
+ *
+ *   1. Every URL the sitemap lists is a page that exists.
+ *   2. No robots.txt rule contains a `#`.
+ *   3. Nothing advertised in the sitemap is blocked by robots.txt.
+ *
+ * The second looks pedantic and is the one that did the real damage. A rule
+ * read `Disallow: /studio#`, meant to keep people's snippets out of the index.
+ * Google's parser says "everything after the `#` character will be ignored",
+ * so it was read as `Disallow: /studio` and the studio — the product — was
+ * blocked from crawling from the first deploy. Nothing in a build can notice
+ * that, because the file is perfectly valid; it just means something else.
+ *
+ * The third is the contradiction the first two make possible: a URL listed in
+ * the sitemap and disallowed in robots.txt is the site asking to be indexed
+ * and refusing in the same breath.
  */
 import { existsSync, readFileSync } from "node:fs";
 
@@ -63,11 +80,61 @@ for (const url of urls) {
   if (!fileFor(parsed.pathname).some((f) => existsSync(f))) missing.push(url);
 }
 
+// --- robots.txt ------------------------------------------------------------
+const robotsPath = `${OUT}/robots.txt`;
+const robots = existsSync(robotsPath) ? readFileSync(robotsPath, "utf8") : "";
+const robotsProblems: string[] = [];
+const disallowed: string[] = [];
+
+if (!robots.trim()) {
+  robotsProblems.push("there is no robots.txt at all");
+} else {
+  for (const raw of robots.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const [field, ...rest] = line.split(":");
+    const value = rest.join(":").trim();
+    const name = field.trim().toLowerCase();
+
+    if ((name === "disallow" || name === "allow") && value.includes("#")) {
+      robotsProblems.push(
+        `"${line}" — everything from the # is a comment, so this reads as "${name}: ${value.split("#")[0]}"`,
+      );
+    }
+    if (name === "disallow" && value && !value.includes("#")) disallowed.push(value);
+  }
+}
+
+// A prefix match, which is how robots.txt rules work.
+const contradictions = urls.filter((u) => {
+  try {
+    const path = new URL(u).pathname;
+    return disallowed.some((d) => path.startsWith(d));
+  } catch {
+    return false;
+  }
+});
+
 console.log(`\n${urls.length} URLs in the sitemap`);
+
+if (robotsProblems.length > 0) {
+  console.log(`\nrobots.txt rules that do not mean what they say: ${robotsProblems.length}`);
+  for (const r of robotsProblems) console.log(`  ${r}`);
+}
+
+if (contradictions.length > 0) {
+  console.log(`\nlisted in the sitemap and blocked by robots.txt: ${contradictions.length}`);
+  for (const u of contradictions) console.log(`  ${u}`);
+}
 
 if (offSite.length > 0) {
   console.log(`\nnot on this site: ${offSite.length}`);
   for (const u of offSite) console.log(`  ${u}`);
+}
+
+if (robotsProblems.length > 0 || contradictions.length > 0) {
+  console.log("\nA crawler reads robots.txt literally. Say what you mean.\n");
+  process.exit(1);
 }
 
 if (missing.length > 0) {

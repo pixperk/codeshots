@@ -24,8 +24,17 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const now = BUILT;
 
   return [
-    // With the slash, to match the canonical the page itself declares.
-    { url: `${SITE.url}/`, lastModified: now, changeFrequency: "monthly", priority: 1 },
+    /*
+     * No trailing slash, because that is what the page's own canonical says.
+     *
+     * A slash was added here to "match the canonical" — but the canonical is
+     * `alternates: { canonical: "/" }` resolved against `metadataBase`, and
+     * Next renders that as `https://codeshots.app` with no slash. Adding one
+     * to the sitemap alone created the very mismatch it was meant to remove.
+     * Google normalises the two to the same URL either way; the thing worth
+     * having is one spelling everywhere, and `SITE.url` is it.
+     */
+    { url: SITE.url, lastModified: now, changeFrequency: "monthly", priority: 1 },
     { url: `${SITE.url}/studio`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
     /*
      * The same list `generateStaticParams` builds pages from, and for a
