@@ -551,10 +551,23 @@ export const TILT_BY_ID = new Map(TILTS.map((t) => [t.id, t]));
  * The transform string for a tilt, applied about the centre of a box so the
  * window leans in place rather than sliding off the canvas.
  */
-export function tiltTransform(tilt: Tilt, w: number, h: number, rotate: number): string {
+export function tiltTransform(
+  tilt: Tilt,
+  w: number,
+  h: number,
+  rotate: number,
+  /**
+   * What the lean turns about. The centre of the box unless given.
+   *
+   * A monitor turns about the top of its stand, not about its own middle —
+   * which is the difference between a panel swivelling on a post and a whole
+   * machine sliding sideways through the air.
+   */
+  pivot?: { x: number; y: number },
+): string {
   const [a, b, c, d] = tilt.matrix;
-  const cx = w / 2;
-  const cy = h / 2;
+  const cx = pivot?.x ?? w / 2;
+  const cy = pivot?.y ?? h / 2;
   const parts: string[] = [`translate(${r(cx)} ${r(cy)})`];
   if (rotate !== 0) parts.push(`rotate(${r(rotate)})`);
   if (a !== 1 || b !== 0 || c !== 0 || d !== 1) {

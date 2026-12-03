@@ -836,6 +836,52 @@ export const PRESETS: Preset[] = [
     }),
   },
   {
+    id: "monitor",
+    label: "On a monitor",
+    /*
+     * The reflection is stronger here than on the laptop, and deliberately.
+     *
+     * A laptop's base sits flat on whatever it is on, so there is almost
+     * nothing of it to mirror. A monitor stands on a stand: its foot meets the
+     * surface at one small point and the whole panel is up in the air above
+     * it, which is the shape a floor reflection actually reads from. Spending
+     * more of it is what makes the thing look placed rather than pasted.
+     */
+    note: "A desktop display on its stand, standing on a reflective floor.",
+    apply: base({
+      device: "monitor",
+      reflection: 0.42,
+      tabs: true,
+      sidebar: true,
+      activityBar: true,
+      statusBar: true,
+      minimap: true,
+      padding: 76,
+      radius: 6,
+      shadow: 3,
+      fontSize: 12,
+    }),
+  },
+  {
+    id: "ultrawide",
+    label: "On an ultrawide",
+    note: "21:9, wide enough for two files. Explorer open, nothing squeezed.",
+    apply: base({
+      device: "monitor-wide",
+      reflection: 0.38,
+      tabs: true,
+      sidebar: true,
+      activityBar: true,
+      statusBar: true,
+      minimap: true,
+      breadcrumbs: true,
+      padding: 72,
+      radius: 6,
+      shadow: 3,
+      fontSize: 12,
+    }),
+  },
+  {
     id: "phone",
     label: "On a phone",
     // The device decides the rest: `forDevice` drops the desktop chrome, wraps

@@ -183,7 +183,15 @@ export function defaultFilename(id: string): string {
     py: "main",
     rs: "lib",
   };
-  return `${stem[ext] ?? "snippet"}.${ext}`;
+  /*
+   * `main`, not `snippet`.
+   *
+   * This name is what a detected language gets, and it is read as a claim
+   * about the file. "snippet.swift" says the thing in the window is a
+   * fragment; "main.swift" is simply the name every Swift package's entry
+   * point has. The second claims less and happens to be true more often.
+   */
+  return `${stem[ext] ?? "main"}.${ext}`;
 }
 
 /** The primary file extension for a language, without the dot. */

@@ -39,14 +39,46 @@ const CANDIDATES: Candidate[] = [
     strong: [
       s(/:\s*(React\.)?(FC|FunctionComponent)\b/),
       s(/^\s*(export\s+)?(default\s+)?function\s+[A-Z]\w*\s*\([^)]*\)\s*(:\s*[\w.<>[\]|\s]+)?\s*\{[\s\S]*<\w/m, 8),
+      /*
+       * A tag and a type annotation in the same file. That combination is
+       * TSX and nothing else, so it is worth more than any single shape.
+       *
+       * Both of the rules above describe one *construct* — a component
+       * declared a particular way — and a file can be unmistakably TSX
+       * without containing either: an arrow component, a hook returning
+       * markup, a fragment. Meanwhile `export function Badge(…)` matches
+       * JavaScript's own strong rule at 9 against TSX's 8, so the most
+       * ordinary TSX file there is came back as JavaScript. Two lookaheads
+       * ask the question that actually settles it, in any order and anywhere
+       * in the file.
+       */
+      s(
+        /^(?=[\s\S]*<\/?[A-Za-z][\w.]*[\s/>])(?=[\s\S]*:\s*(?:string|number|boolean|React\.|JSX\.|\w+\[\]|\{\s*\w+\s*:|[A-Z]\w*\s*[,)>\]|;]))/,
+        14,
+      ),
     ],
     weak: [k(/<\/[A-Za-z][\w.]*>/, 5), k(/\binterface\s+\w+/, 4), k(/:\s*(string|number|boolean)\b/, 4), k(/\buseState<\w/, 6)],
   },
   {
     lang: "jsx",
-    strong: [s(/^\s*import\s+React\b/m, 8)],
+    // A closing tag with no type annotation anywhere (the veto below) is
+    // plain JSX. Without this, JavaScript's `export function` outscored it
+    // for the same reason it outscored TSX.
+    strong: [s(/^\s*import\s+React\b/m, 8), s(/<\/[A-Za-z][\w.]*>/, 11)],
     weak: [k(/<\/[A-Za-z][\w.]*>/, 5), k(/className=/, 4), k(/\bconst\s+\[\w+,\s*set[A-Z]/, 5)],
-    veto: [/:\s*(string|number|boolean)\s*[=;,)]/, /\binterface\s+\w+\s*\{/],
+    /*
+     * Anything that can only be a type annotation hands the file to TSX.
+     *
+     * The last two matter for arrow components, which annotate their one
+     * destructured prop — `({ user }: { user: User }) =>` — and so carry no
+     * `string`, no `number` and no `interface` anywhere.
+     */
+    veto: [
+      /:\s*(string|number|boolean)\s*[=;,)]/,
+      /\binterface\s+\w+\s*\{/,
+      /:\s*\{\s*\w+\s*:\s*\w/,
+      /\)\s*:\s*[A-Z]\w*/,
+    ],
   },
   {
     lang: "typescript",
@@ -106,7 +138,9 @@ const CANDIDATES: Candidate[] = [
       k(/\.(then|catch|map|filter|reduce|forEach)\s*\(/, 3),
       k(/\bnew Promise\s*\(/, 4),
     ],
-    veto: [/^\s*(def|fn|func|package|public\s+class)\s/m],
+    // The last two: markup in the file means it is JSX or TSX, whatever else
+    // it looks like.
+    veto: [/^\s*(def|fn|func|package|public\s+class)\s/m, /<\/[A-Za-z][\w.]*>/, /<[A-Z]\w*(\s[^>]*)?\/>/],
   },
   {
     lang: "python",

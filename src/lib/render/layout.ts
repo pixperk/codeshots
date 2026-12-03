@@ -108,10 +108,37 @@ function expandTabs(text: string, tabSize: number, startColumn: number): string 
 }
 
 /**
+ * Where a line may be broken, if it must be broken somewhere.
+ *
+ * A space was the only break this knew about, which is fine for prose and
+ * wrong for code: `.buttonStyle(.borderedProminent)` contains no space at all,
+ * so on a narrow pane it was cut in the middle of a word and the reader was
+ * left to reassemble an identifier across two rows.
+ *
+ * These are the two lists every editor keeps — break *after* a closer or a
+ * separator, break *before* an opener — plus the leading dot of a method
+ * chain, which is where a person writing the line by hand would have put the
+ * newline themselves.
+ */
+const BREAK_AFTER = new Set([" ", "\t", ")", "}", "]", ",", ";", "&", "|", "?", ">"]);
+const BREAK_BEFORE = new Set(["(", "[", "{", "."]);
+
+/** The last break opportunity at or before `idx`, or -1 if there is none. */
+function breakOpportunity(flat: string, idx: number): number {
+  for (let i = Math.min(idx, flat.length); i > 0; i--) {
+    const before = flat[i - 1];
+    if (BREAK_AFTER.has(before)) return i;
+    const at = flat[i];
+    if (at !== undefined && BREAK_BEFORE.has(at)) return i;
+  }
+  return -1;
+}
+
+/**
  * Split a run of pieces at `limit` columns, carrying the remainder onto a new
- * row. Wrapping breaks at a space where there is one within reach of the limit,
- * and mid-token otherwise, which is what an editor does and what a reader
- * expects.
+ * row. Wrapping breaks at the nearest sensible point within reach of the
+ * limit, and mid-token otherwise, which is what an editor does and what a
+ * reader expects.
  */
 function wrapPieces(pieces: Piece[], limit: number, indent: number): Piece[][] {
   const rows: Piece[][] = [];
@@ -135,8 +162,10 @@ function wrapPieces(pieces: Piece[], limit: number, indent: number): Piece[][] {
     const flatStart = pending[0].col;
     const idx = end - flatStart;
     if (idx > 0 && idx <= flat.length) {
-      const space = flat.lastIndexOf(" ", idx);
-      if (space > 0 && idx - space < budget * 0.35) breakAt = flatStart + space + 1;
+      // Within reach, or not at all. A break opportunity half a line back
+      // leaves a ragged stub and is worse than cutting the token.
+      const at = breakOpportunity(flat, idx);
+      if (at > 0 && idx - at < budget * 0.35) breakAt = flatStart + at;
     }
 
     const head: Piece[] = [];

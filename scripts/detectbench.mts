@@ -32,6 +32,23 @@ const CASES: Array<[string, string, string]> = [
   ["typescript", "typed retry", `export async function retry<T>(\n  work: () => Promise<T>,\n  { tries = 3 }: { tries?: number } = {},\n): Promise<T> {\n  let last: unknown;\n  throw last;\n}`],
   ["typescript", "type alias", `type Result<T> = { ok: true; value: T } | { ok: false; error: string };\n\nexport const unwrap = <T,>(r: Result<T>): T => {\n  if (!r.ok) throw new Error(r.error);\n  return r.value;\n};`],
 
+  /*
+   * Markup, which JavaScript used to win outright.
+   *
+   * `export function Badge(…)` matches JavaScript's own strong rule, and it
+   * matched it harder than anything TSX had — so the most ordinary React
+   * component there is came back as JavaScript, and pasting one over a Swift
+   * pane left you with a .js file full of tags.
+   */
+  ["tsx", "typed component", `export function Badge({ label }: { label: string }) {\n  const [on, setOn] = useState(false);\n  return <button onClick={() => setOn(!on)}>{label}</button>;\n}`],
+  ["tsx", "arrow component", `const Row = ({ user }: { user: User }) => (\n  <li className="row">\n    <span>{user.name}</span>\n  </li>\n);`],
+  ["jsx", "untyped component", `export function Badge({ label }) {\n  const [on, setOn] = useState(false);\n  return <button onClick={() => setOn(!on)}>{label}</button>;\n}`],
+  // Swift and Kotlin look alike enough to be worth pinning: both declare
+  // types with a colon, both use braces, and a detector that confuses them
+  // leaves the status bar lying about the file.
+  ["swift", "swiftui view", `struct ContentView: View {\n    @State private var count = 0\n    var body: some View {\n        Button("Tap") { count += 1 }\n            .buttonStyle(.borderedProminent)\n    }\n}`],
+  ["kotlin", "data class", `data class User(val id: Long, val name: String)\n\nfun main() {\n    val users = listOf(User(1, "Ada"))\n    users.filter { it.id > 0 }.forEach { println(it.name) }\n}`],
+
   // --- everything else, so a JavaScript fix cannot quietly cost them ------
   // Half the Lua anybody pastes is Neovim configuration, which shares no
   // keywords with the Lua in a textbook.

@@ -30,9 +30,6 @@ import {
   cursorRow,
 } from "./layout";
 
-/** The gap between the shell and its mirrored image, in px. */
-const GAP = 6;
-
 /** A disclosure arrow, for the widgets in a JetBrains window header. */
 const CHEVRON_DOWN = "M6 9l6 6 6-6";
 
@@ -1513,18 +1510,38 @@ function phoneShell(
   return { defs: defs.join(""), under: under.join(""), over: over.join("") };
 }
 
-function deviceShell(snippet: Snippet, m: Metrics, uid: string): { defs: string; under: string; over: string } {
+/**
+ * What a device adds around the window, in three buckets.
+ *
+ * `under` and `over` sandwich the editor and lean with it. `planted` does not:
+ * it is the part of the machine that stays where it was put, which for a
+ * monitor is its stand.
+ *
+ * The split exists because a shear cannot turn an object. Leaning the whole
+ * monitor sheared the stand along with the panel, and a sheared ellipse still
+ * reads as a horizontal ellipse — so the base went on facing squarely forward
+ * while the screen above it was plainly rotated, and the two looked joined at
+ * the wrong angle. A monitor does have that degree of freedom; it is just not
+ * the one that was being drawn. Real ones swivel and tilt *on* the stand. So
+ * the lean is applied to the panel, about the top of the stand, and the stand
+ * stays planted — at which point the base facing forward is no longer a
+ * mistake, it is the truth.
+ */
+type Shell = { defs: string; under: string; over: string; planted: string };
+
+function deviceShell(snippet: Snippet, m: Metrics, uid: string): Shell {
   const c = SHELLS[snippet.shell] ?? SHELLS.graphite;
   const defs: string[] = [];
   const under: string[] = [];
   const over: string[] = [];
+  const planted: string[] = [];
 
   if (snippet.device === "none" || snippet.device === "browser") {
-    return { defs: "", under: "", over: "" };
+    return { defs: "", under: "", over: "", planted: "" };
   }
 
   if (snippet.device === "phone" || snippet.device === "phone-wide") {
-    return phoneShell(snippet, m, uid, c);
+    return { ...phoneShell(snippet, m, uid, c), planted: "" };
   }
 
   const { lidX, lidW, lidH, shellW } = m;
@@ -1804,7 +1821,9 @@ function deviceShell(snippet: Snippet, m: Metrics, uid: string): { defs: string;
       )}"/></filter>`,
     );
 
-    under.push(
+    // The stand goes in `planted`, not `under`: it stays where it is put
+    // when the panel leans. See the note on `Shell`.
+    planted.push(
       /*
        * The foot, as two planes rather than one bar.
        *
@@ -1882,6 +1901,9 @@ function deviceShell(snippet: Snippet, m: Metrics, uid: string): { defs: string;
         : `<rect x="${n(cx - fHalf + footR)}" y="${n(baseY + footH - Math.max(1, k))}" width="${n(
             footW - footR * 2,
           )}" height="${n(Math.max(1, k))}" fill="#000000" fill-opacity="0.55"/>`,
+    );
+
+    under.push(
       /*
        * The panel, in three layers rather than one.
        *
@@ -1972,7 +1994,7 @@ function deviceShell(snippet: Snippet, m: Metrics, uid: string): { defs: string;
     }
   }
 
-  return { defs: defs.join(""), under: under.join(""), over: over.join("") };
+  return { defs: defs.join(""), under: under.join(""), over: over.join(""), planted: planted.join("") };
 }
 
 // ---------------------------------------------------------------------------
@@ -2121,9 +2143,29 @@ export async function renderSvg(input: RenderInput, options: SvgOptions = { embe
   if (shell.defs) defs.push(shell.defs);
   const assembly =
     `<g transform="translate(${n(m.windowInShellX)} ${n(m.windowInShellY)})">${windowGroup}</g>`;
-  const shellGroup = shell.under + assembly + shell.over;
 
-  defs.push(`<g id="${uid}w">${shellGroup}</g>`);
+  const tilt = TILT_BY_ID.get(snippet.tilt) ?? TILT_BY_ID.get("flat")!;
+
+  /*
+   * The lean, applied to the part of the machine that actually leans.
+   *
+   * With no planted part — a bare window, a browser, a phone, a laptop — the
+   * whole thing leans together, about its own centre, exactly as before.
+   *
+   * With one, the stand stays put and the panel turns about the top of it.
+   * `lidH` is the panel's bottom edge, which is where the stand meets it, so
+   * that point is the hinge. The result is a monitor doing the one thing a
+   * monitor can do, instead of a whole machine sliding sideways through the
+   * air while its base stayed square to the viewer.
+   */
+  const leaning = shell.planted
+    ? `<g transform="${tiltTransform(tilt, m.shellW, m.shellH, snippet.rotate, {
+        x: m.shellW / 2,
+        y: m.lidH,
+      })}">${shell.under + assembly + shell.over}</g>`
+    : shell.under + assembly + shell.over;
+
+  defs.push(`<g id="${uid}w">${shell.planted}${leaning}</g>`);
 
   // --- Reflection ----------------------------------------------------------
   /*
@@ -2145,9 +2187,38 @@ export async function renderSvg(input: RenderInput, options: SvgOptions = { embe
       `<filter id="${fadeId}b" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${n(
         1 + snippet.reflection * 2.5,
       )}"/></filter>`,
-      `<radialGradient id="${fadeId}c" cx="50%" cy="0%" r="62%"><stop offset="0" stop-color="#000000" stop-opacity="${n(
-        0.45 * snippet.reflection,
+      /*
+       * A lit pool of floor, and the contact shadow that falls on it.
+       *
+       * The shadow used to be drawn straight onto the canvas, and on a canvas
+       * this dark it did nothing: black at half opacity over a near-black
+       * background is the same near-black. So the control reserved space,
+       * spent it, and showed nothing — which is why "Standing on" looked
+       * broken rather than subtle.
+       *
+       * The fix is the one every good mockup uses: do not put the shadow on
+       * the backdrop, put a lit surface under the object first and let the
+       * shadow fall on *that*. A shadow is only ever visible as light that is
+       * missing, so there has to be light there to miss.
+       *
+       * The pool is wide and very flat, as a pool of light on a floor seen
+       * almost edge-on is. The shadow is flatter still and much tighter,
+       * because anything standing on a surface is darkest exactly where it
+       * touches and loses that within a few centimetres.
+       */
+      `<radialGradient id="${fadeId}p" cx="50%" cy="0%" r="70%"><stop offset="0" stop-color="#FFFFFF" stop-opacity="${n(
+        0.1 * snippet.reflection,
+      )}"/><stop offset="0.55" stop-color="#FFFFFF" stop-opacity="${n(
+        0.035 * snippet.reflection,
+      )}"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>`,
+      `<radialGradient id="${fadeId}c" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="#000000" stop-opacity="${n(
+        0.62 * snippet.reflection,
+      )}"/><stop offset="0.45" stop-color="#000000" stop-opacity="${n(
+        0.22 * snippet.reflection,
       )}"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>`,
+      `<filter id="${fadeId}cb" x="-30%" y="-120%" width="160%" height="340%"><feGaussianBlur stdDeviation="${n(
+        Math.max(2, reflectionH * 0.07),
+      )}"/></filter>`,
     );
     defs.push(
       `<linearGradient id="${fadeId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="${n(
@@ -2156,28 +2227,87 @@ export async function renderSvg(input: RenderInput, options: SvgOptions = { embe
         // and then spent it on nothing.
         snippet.reflection * 0.85,
       )}"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`,
-      `<mask id="${fadeId}m"><rect y="${n(m.shellH + GAP)}" width="${n(m.shellW)}" height="${n(
-        reflectionH - GAP,
+      `<mask id="${fadeId}m"><rect y="${n(m.shellH)}" width="${n(m.shellW)}" height="${n(
+        reflectionH,
       )}" fill="url(#${fadeId})"/></mask>`,
     );
+    /*
+     * In the order a photograph has them: the floor, then what it reflects,
+     * then the dark where the object meets it.
+     *
+     * The contact shadow last and on top matters. Underneath the reflection it
+     * is a smudge behind glass; over it, it does the one job it has, which is
+     * to stop the object and its mirror image reading as one continuous
+     * thing floating in space.
+     */
     reflection =
-      // The contact shadow, right where the shell meets the floor.
-      `<rect x="${n(-m.shellW * 0.08)}" y="${n(m.shellH)}" width="${n(m.shellW * 1.16)}" height="${n(
-        Math.max(16, reflectionH * 0.6),
-      )}" fill="url(#${fadeId}c)"/>` +
-      `<g mask="url(#${fadeId}m)" filter="url(#${fadeId}b)" transform="translate(0 ${n(
-        m.shellH * 2 + GAP * 2,
-      )}) scale(1 -1)">` +
-      `<use href="#${uid}w"/></g>`;
+      /*
+       * The lit floor: the lower half of an ellipse, not a whole one.
+       *
+       * A full ellipse centred on the floor line puts half of itself above
+       * that line, which is inside the device — so the first version drew a
+       * bright lens across the bottom of the screen, as though a torch were
+       * shining out of the desk. A floor has nothing above the floor.
+       */
+      `<path d="M ${n(m.shellW / 2 - m.shellW * 0.72)} ${n(m.shellH)} A ${n(m.shellW * 0.72)} ${n(
+        reflectionH * 1.05,
+      )} 0 0 0 ${n(m.shellW / 2 + m.shellW * 0.72)} ${n(m.shellH)} Z" fill="url(#${fadeId}p)"/>` +
+      /*
+       * What it reflects, mirrored about the object's own bottom edge — with
+       * nothing in between.
+       *
+       * This is the whole of why it did not read as standing on anything.
+       * There used to be a six-pixel gap here, on the reasoning that a little
+       * separation looks tidier. It does not: a reflection that starts six
+       * pixels below the object is not a reflection, it is a second picture
+       * underneath one, and the eye reads the space between them as air. Every
+       * tool that gets this right says the same thing about it — the mockup
+       * "meets its reflection all along its bottom edge" — and the moment the
+       * two touch, the object is on a floor instead of above one.
+       */
+      /*
+       * The mask goes on an outer group with no transform of its own.
+       *
+       * This is not tidiness, it is correctness, and it is why the reflection
+       * was invisible rather than merely faint. A `mask` is resolved in the
+       * user space established *by the element it sits on* — so with the mask
+       * and the flip on the same group, the mask rectangle running from the
+       * contact line downwards was interpreted in flipped coordinates and
+       * covered the region running *upwards* from that line, which is where
+       * the device is and where the mirror image is not. It masked away
+       * everything it was meant to reveal.
+       *
+       * Splitting them leaves the mask in screen space, where the numbers
+       * mean what they say.
+       */
+      `<g mask="url(#${fadeId}m)">` +
+      `<g filter="url(#${fadeId}b)" transform="translate(0 ${n(m.shellH * 2)}) scale(1 -1)">` +
+      `<use href="#${uid}w"/></g></g>` +
+      /*
+       * The dark where it touches, straddling the contact line.
+       *
+       * Centred *on* the line rather than below it, because the darkness where
+       * an object meets a surface is on both: the last millimetres of the
+       * object are in their own shadow too. An ellipse sitting entirely below
+       * the line draws a separate dark band, which is the gap all over again.
+       */
+      `<ellipse cx="${n(m.shellW / 2)}" cy="${n(m.shellH)}" rx="${n(m.shellW * 0.42)}" ry="${n(
+        Math.max(4, reflectionH * 0.14),
+      )}" fill="url(#${fadeId}c)" filter="url(#${fadeId}cb)"/>`;
   }
 
-  const tilt = TILT_BY_ID.get(snippet.tilt) ?? TILT_BY_ID.get("flat")!;
   const stageW = m.shellW;
   const stageH = m.shellH + reflectionH;
 
+  // Already applied to the panel alone when something is planted, so the
+  // outer group must not apply it a second time.
+  const stageTilt = shell.planted
+    ? ""
+    : ` transform="${tiltTransform(tilt, stageW, stageH, snippet.rotate)}"`;
+
   const stage =
     `<g transform="translate(${n(m.shellX)} ${n(m.shellY)})">` +
-    `<g transform="${tiltTransform(tilt, stageW, stageH, snippet.rotate)}">` +
+    `<g${stageTilt}>` +
     `<g${shadow ? ` filter="url(#${uid}s)"` : ""}><use href="#${uid}w"/></g>` +
     reflection +
     `</g></g>`;
