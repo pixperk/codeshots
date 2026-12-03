@@ -296,7 +296,22 @@ export function buildLines(tokenLines: ThemedToken[][], pane: Pane, snippet: Sni
     }
   });
 
-  while (out.length > 1 && out[out.length - 1].pieces.length === 0) out.pop();
+  /*
+   * Trailing blank lines are kept.
+   *
+   * They used to be popped off here, so that a pasted file's final newline did
+   * not add an empty row to the picture. That was the right goal and the wrong
+   * place: the code box is a textarea laid over this drawing, and a textarea
+   * counts `"a\n"` as two lines. Dropping the second one meant pressing Enter
+   * at the end of a file put the caret on a line the picture did not have — so
+   * it hung below the window, half outside its own bottom edge, until the next
+   * character arrived and the two agreed again.
+   *
+   * The trim now happens where the blank line comes from: paste strips the
+   * trailing newline every file on disk ends with, and the formatters already
+   * did. What is left here is a line somebody made on purpose, by pressing
+   * Enter, and an editor shows you that line.
+   */
   return out;
 }
 

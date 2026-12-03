@@ -251,7 +251,16 @@ export function Studio() {
       if (!pane) return;
       // Code arriving is the first visit ending, whichever screen it lands on.
       s.leaveFirstRun();
-      updatePane(pane.id, { code: text }, { coalesce: false });
+      /*
+       * The trailing newline goes.
+       *
+       * Nearly every file on disk ends with one, and the picture now draws a
+       * final empty line when the code has one — which is right while you are
+       * typing, and wrong the instant you paste. Pasting a file would add a
+       * blank row to the bottom of every export for a character nobody can
+       * see. Trailing blank lines are a property of files, not of snippets.
+       */
+      updatePane(pane.id, { code: text.replace(/\n+$/, "") }, { coalesce: false });
       // The same second step as a paste into the box: detect the language, and
       // drop the line marks that belonged to the code just replaced.
       queueMicrotask(() => onPasteRef.current(text, pane.id));

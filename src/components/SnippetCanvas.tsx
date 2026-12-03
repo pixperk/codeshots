@@ -250,6 +250,26 @@ function PaneOverlay({
   onActivate: () => void;
 }) {
   const { pane } = group;
+
+  /**
+   * Put the code back into the box when it changed somewhere else.
+   *
+   * The textarea is uncontrolled, so nothing overwrites what you are typing.
+   * The cost of that is this: a change made anywhere but the keyboard — undo,
+   * a format, a preset, a pasted share link, picking a template — would leave
+   * the box showing the old text.
+   *
+   * The guard is the whole point. When the change came from typing, the
+   * element already holds it and the comparison fails, so nothing is written
+   * and the caret is left exactly where the person put it. Only a genuine
+   * outside change gets through.
+   */
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (el && el.value !== pane.code) el.value = pane.code;
+  }, [pane.code]);
+
   // Everything inside the window is placed relative to the window's own origin,
   // which sits inside the device shell, which sits on the canvas.
   const originX = metrics.shellX + metrics.windowInShellX;
@@ -297,7 +317,26 @@ function PaneOverlay({
 
       {upright ? (
         <textarea
-          value={pane.code}
+          ref={box}
+          /*
+           * Uncontrolled, deliberately, and this is the thing that makes
+           * typing feel like an editor rather than like a form field.
+           *
+           * With `value={pane.code}` every keystroke made a round trip —
+           * React re-rendered and wrote the string back into the element —
+           * and writing a textarea's value puts the caret at the end. React's
+           * own selection restoration covers the ordinary case and not this
+           * one: measured, typing `x` between an auto-closed `()` left the
+           * caret at 6 in `if (x)` instead of 5, so the `)` typed next had
+           * nothing to step over and produced `if (x))`.
+           *
+           * Uncontrolled, the browser owns the text while you are typing and
+           * nothing writes over it. `onChange` still reports every change
+           * upward, so state, undo, the picture and the export are exactly as
+           * before. The effect below puts the value back only when it changes
+           * from somewhere else.
+           */
+          defaultValue={pane.code}
           onChange={(e) => onChange({ code: e.target.value })}
           onFocus={onActivate}
           onKeyDown={(e) => handleKeys(e, snippet, onChange, tabEscapes)}
@@ -360,6 +399,81 @@ function markTitle(mark: LineMark | undefined): string {
  * that matter most are handled: Tab indents instead of leaving the field, Enter
  * keeps the current indentation, and Escape arms Tab to move focus out.
  */
+/**
+ * Edit the box the way the browser does, not the way React does.
+ *
+ * Every one of these key handlers used to do the same thing: work out the new
+ * value, hand it to `onChange`, and put the caret back in a `requestAnimation⁠Frame`.
+ * That is correct for one keystroke and wrong for a person typing, because the
+ * textarea is a controlled component — its value only changes once React has
+ * re-rendered. Type fast enough and the next handler reads `el.value` from
+ * before the last edit landed, and decides from stale text. Measured, not
+ * guessed: typing `if (x) {` produced `if (x)) {`, because the `)` that should
+ * have stepped over the auto-closed one was looking at a value that did not
+ * have it yet.
+ *
+ * `insertText` is the browser's own editing command. It applies to the live
+ * element synchronously, so `el.value` is right before the next key arrives;
+ * it fires a real `input` event, so React's `onChange` still runs and state
+ * still flows the usual way; and it goes onto the native undo stack, so ⌘Z
+ * steps through edits one at a time instead of wiping the box.
+ *
+ * It is formally deprecated and has no replacement for this; every in-browser
+ * code editor uses it for exactly this reason. The fallback keeps the old path
+ * for anything that refuses.
+ */
+function replaceRange(
+  el: HTMLTextAreaElement,
+  from: number,
+  to: number,
+  text: string,
+  onChange: (patch: Partial<Pane>) => void,
+  caret?: number,
+) {
+  el.setSelectionRange(from, to);
+
+  let applied = false;
+  try {
+    applied = document.execCommand("insertText", false, text);
+  } catch {
+    applied = false;
+  }
+
+  if (!applied) {
+    const next = el.value.slice(0, from) + text + el.value.slice(to);
+    onChange({ code: next });
+    requestAnimationFrame(() => {
+      const at = caret ?? from + text.length;
+      el.setSelectionRange(at, at);
+    });
+    return;
+  }
+
+  /*
+   * The caret is placed after React has committed, not before.
+   *
+   * `insertText` leaves the caret after what it inserted, which is right for
+   * every edit except the ones that put something *behind* it — the closing
+   * half of a bracket pair, the closer an Enter pushes onto its own line. For
+   * those we want it further back.
+   *
+   * Setting it straight away does not hold. React saves the selection before
+   * it commits a controlled input and restores it afterwards, so it puts back
+   * the position `insertText` left, overwriting ours: measured, typing `(`
+   * left the caret at 3 in `a()` rather than at 2, which is why every
+   * auto-closed pair was being typed past instead of into.
+   *
+   * A frame later the commit has happened and the position sticks. That is
+   * late enough to be overwritten by nothing and early enough that no human
+   * keystroke beats it — and the *value* is already correct synchronously, so
+   * a key that did arrive first would still read the right text.
+   */
+  if (caret !== undefined) {
+    el.setSelectionRange(caret, caret);
+    requestAnimationFrame(() => el.setSelectionRange(caret, caret));
+  }
+}
+
 function handleKeys(
   e: React.KeyboardEvent<HTMLTextAreaElement>,
   snippet: Snippet,
@@ -389,8 +503,8 @@ function handleKeys(
       const next = e.shiftKey
         ? block.replace(new RegExp(`^( {1,${snippet.tabSize}}|\t)`, "gm"), "")
         : block.replace(/^/gm, indent);
-      onChange({ code: value.slice(0, lineStart) + next + value.slice(blockEnd) });
-      requestAnimationFrame(() => el.setSelectionRange(lineStart, lineStart + next.length));
+      replaceRange(el, lineStart, blockEnd, next, onChange);
+      el.setSelectionRange(lineStart, lineStart + next.length);
       return;
     }
 
@@ -399,25 +513,138 @@ function handleKeys(
       const m = line.match(new RegExp(`( {1,${snippet.tabSize}}|\t)$`));
       if (!m) return;
       const cut = start - m[0].length;
-      onChange({ code: value.slice(0, cut) + value.slice(start) });
-      requestAnimationFrame(() => el.setSelectionRange(cut, cut));
+      replaceRange(el, cut, start, "", onChange);
       return;
     }
 
-    onChange({ code: value.slice(0, start) + indent + value.slice(end) });
-    requestAnimationFrame(() => el.setSelectionRange(start + indent.length, start + indent.length));
+    replaceRange(el, start, end, indent, onChange);
     return;
   }
 
   tabEscapes.current = false;
 
+  /*
+   * Enter, the way an editor does it.
+   *
+   * Three behaviours, in order of how much they are missed:
+   *
+   *   - the new line keeps the old line's indentation;
+   *   - a line that opens a block indents one level further;
+   *   - and if the closer is sitting right there, it goes to its own line at
+   *     the original depth, with the caret in the space between.
+   *
+   * The last one is the one people describe as "it just works": you type
+   * `function f() {`, press Enter, and you are inside the body with the brace
+   * already closed beneath you.
+   */
   if (e.key === "Enter" && !e.shiftKey) {
     const lineStart = value.lastIndexOf("\n", start - 1) + 1;
     const indent = value.slice(lineStart).match(/^[ \t]*/)?.[0] ?? "";
-    if (indent.length === 0) return;
+    const before = value.slice(lineStart, start).trimEnd();
+    const after = value.slice(end);
+
+    const opens = /[([{]$/.test(before) || /:$/.test(before);
+    const step = " ".repeat(snippet.tabSize);
+    const closerNext = /^[\s]*[)\]}]/.test(after) && CLOSES_OPENER(before, after);
+
+    if (indent.length === 0 && !opens) return;
     e.preventDefault();
-    const insert = `\n${indent}`;
-    onChange({ code: value.slice(0, start) + insert + value.slice(end) });
-    requestAnimationFrame(() => el.setSelectionRange(start + insert.length, start + insert.length));
+
+    if (opens && closerNext) {
+      // Body line, then the closer on its own line, caret on the body line.
+      const insert = `\n${indent}${step}\n${indent}`;
+      replaceRange(el, start, end, insert, onChange, start + 1 + indent.length + step.length);
+      return;
+    }
+
+    replaceRange(el, start, end, `\n${indent}${opens ? step : ""}`, onChange);
+    return;
   }
+
+  /*
+   * Backspace through indentation a level at a time.
+   *
+   * Four presses to undo one Tab is the single most tiring thing about typing
+   * code into a plain textarea, and the fix is the one every editor ships:
+   * inside leading whitespace, delete back to the previous tab stop instead of
+   * one character. Anywhere else it is an ordinary backspace, untouched.
+   */
+  if (e.key === "Backspace" && start === end) {
+    const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+    const lead = value.slice(lineStart, start);
+    if (lead.length > 0 && /^ +$/.test(lead)) {
+      const back = lead.length % snippet.tabSize || snippet.tabSize;
+      const cut = start - back;
+      e.preventDefault();
+      replaceRange(el, cut, start, "", onChange);
+      return;
+    }
+  }
+
+  /*
+   * Brackets and quotes that close themselves — but only when they should.
+   *
+   * Auto-closing is the behaviour people most notice missing and most resent
+   * when it is done carelessly, because a pair inserted in the wrong place has
+   * to be deleted by hand. The two rules that make it welcome rather than
+   * tiresome:
+   *
+   *   - with text selected, the pair wraps the selection rather than replacing
+   *     it, which is how you quote something you have just highlighted;
+   *   - with nothing selected, it only closes when the next character is the
+   *     end of the line or something a closer may sit against. Typing `(`
+   *     before an existing word leaves the word alone.
+   */
+  const pair = PAIRS[e.key];
+  if (pair && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (start !== end) {
+      e.preventDefault();
+      const selected = value.slice(start, end);
+      replaceRange(el, start, end, e.key + selected + pair, onChange);
+      el.setSelectionRange(start + 1, end + 1);
+      return;
+    }
+    const next = value[start] ?? "";
+    // A quote next to a word is almost always closing one already open, so
+    // doubling it there produces a stray character rather than a pair.
+    const wordish = /[\w$]/.test(value[start - 1] ?? "");
+    if (/^$|[\s)\]}>,;:]/.test(next) && !(QUOTES.has(e.key) && wordish)) {
+      e.preventDefault();
+      replaceRange(el, start, start, e.key + pair, onChange, start + 1);
+      return;
+    }
+  }
+
+  /*
+   * Typing a closer that is already there steps over it.
+   *
+   * Without this, auto-closing is a net loss: every pair it saves you costs a
+   * duplicate the moment you type the closing character yourself, which is the
+   * reflex nobody unlearns.
+   */
+  if (CLOSERS.has(e.key) && start === end && value[start] === e.key && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    el.setSelectionRange(start + 1, start + 1);
+    return;
+  }
+}
+
+/** The closing half of each pair, keyed by the character that opens it. */
+const PAIRS: Record<string, string> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+  '"': '"',
+  "'": "'",
+  "`": "`",
+};
+
+const QUOTES = new Set(['"', "'", "`"]);
+const CLOSERS = new Set([")", "]", "}", '"', "'", "`"]);
+
+/** Whether the closer sitting after the caret matches the opener just typed. */
+function CLOSES_OPENER(before: string, after: string): boolean {
+  const opener = before[before.length - 1];
+  const closer = after.trimStart()[0];
+  return PAIRS[opener] === closer;
 }

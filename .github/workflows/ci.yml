@@ -180,6 +180,12 @@ jobs:
       - name: Worker — www goes to the apex, and nothing else moves
         run: npm run workercheck
 
+      # The code box is a textarea over a drawing, so every editor affordance
+      # is built rather than inherited — and the caret can end up somewhere
+      # the picture has not drawn. Both failures reached users.
+      - name: Editor — typing behaves like an editor
+        run: npm run editorcheck
+
       # Every suite writes its renders here. On a failure they are the fastest
       # way to see what went wrong, and they are worthless after a green run.
       - name: Keep what the failure produced

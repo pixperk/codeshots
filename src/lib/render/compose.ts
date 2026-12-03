@@ -20,11 +20,34 @@ export async function compose(input: Snippet): Promise<RenderInput> {
 
   const paneLines: PaneLines[] = snippet.panes.map((pane, i) => ({
     pane,
-    lines: buildLines(results[i].lines, pane, snippet),
+    lines: buildLines(withTrailingLines(results[i].lines, pane.code), pane, snippet),
   }));
 
   // Every pane shares one theme, so the first result's palette is the palette.
   return { snippet, paneLines, palette: results[0].palette };
+}
+
+/**
+ * The lines Shiki returns, plus the empty ones at the end that it drops.
+ *
+ * `codeToTokens("a\n")` gives one line, not two: a tokeniser treats the final
+ * newline as a terminator rather than as the start of another line. That is
+ * the conventional reading and it made the editor feel broken.
+ *
+ * The code box is a textarea laid over the picture, and a textarea counts the
+ * other way — `"a\n"` has two lines, and the caret can sit on the second. So
+ * pressing Enter at the end of a file put the caret on a line the picture did
+ * not have, which is to say *below* the drawn window, hanging half out of its
+ * bottom edge until the next character arrived and the two agreed again.
+ *
+ * Padding to the textarea's own count is what makes a new line appear the
+ * instant it is made, which is what every editor does and what the box has
+ * always implied it would do.
+ */
+function withTrailingLines<T>(tokenLines: T[][], code: string): T[][] {
+  const want = code.split("\n").length;
+  if (tokenLines.length >= want) return tokenLines;
+  return [...tokenLines, ...Array.from({ length: want - tokenLines.length }, () => [] as T[])];
 }
 
 /** The token colours the composition uses most, for theme-derived canvases. */
