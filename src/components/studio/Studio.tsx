@@ -6,6 +6,7 @@ import { type CanvasState, SnippetCanvas } from "@/components/SnippetCanvas";
 import { Wordmark } from "@/components/Wordmark";
 import { detectLanguage } from "@/lib/detect";
 import { formatCode, formatterFor, toolNameFor } from "@/lib/format";
+import { SHELLS, device } from "@/lib/frames";
 import { languageLabel } from "@/lib/languages";
 import { compose } from "@/lib/render/compose";
 import { copyImageToClipboard, copyText, exportSnippet, saveImage } from "@/lib/render/export";
@@ -16,6 +17,7 @@ import { isCustomTheme } from "@/lib/themes";
 import { useSnippet } from "@/lib/useSnippet";
 import { Listbox } from "./Listbox";
 import { FirstRun } from "./FirstRun";
+import { ImageEditor } from "./ImageEditor";
 import { PhoneBar } from "./PhoneBar";
 import { Rail } from "./Rail";
 
@@ -294,6 +296,23 @@ export function Studio() {
     },
     [update, say, s.leaveFirstRun],
   );
+
+  /**
+   * Open while the image itself is being edited.
+   *
+   * Editing is a place rather than a mode layered over the canvas, for the
+   * reason written at the top of `ImageEditor`: a crop judged through a device
+   * shell, a lean and a reflection is a crop judged through three things that
+   * are not the image, and the rectangle did not even name the right pixels.
+   */
+  const [wantsEditor, setWantsEditor] = useState(false);
+
+  /*
+   * Derived, not synchronised. There is no image to edit when there is no
+   * image, and an effect that closed the editor after the fact would render
+   * the editor once with nothing in it.
+   */
+  const editing = wantsEditor && !!snippet.shot;
 
   useEffect(() => {
     function onWindowPaste(e: ClipboardEvent) {
@@ -747,7 +766,7 @@ export function Studio() {
             className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6 lg:p-10"
             onPaste={(e) => pasteHandler(e, activePane?.id ?? "")}
           >
-            {hydrated && snippet.shot ? (
+            {hydrated && snippet.shot && !editing ? (
               /*
                * What is on the canvas, and the way back.
                *
@@ -755,15 +774,31 @@ export function Studio() {
                * changes completely, the editor controls stop appearing to do
                * anything, and nothing on screen says why or how to undo it.
                * One line above the canvas answers both.
+               *
+               * Three controls, not six, and one of them is the obvious one.
+               * The row this replaced offered Crop, Trim edges, Undo crop,
+               * Replace and Back to code at identical weight, as underlined
+               * text, which asked somebody to read five options to do the one
+               * thing they came to do. The rest live inside the editor, where
+               * the picture they act on is actually visible.
                */
               <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center p-3">
-                <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-stage-rule bg-stage/90 px-3 py-1.5 text-[12.5px] text-stage-graphite backdrop-blur">
-                  <span className="max-w-[28ch] truncate text-stage-ink">{snippet.shot.alt}</span>
-                  <span aria-hidden>·</span>
+                <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-stage-rule bg-stage/90 py-1.5 pr-1.5 pl-3.5 text-[12.5px] backdrop-blur">
+                  <span className="max-w-[22ch] truncate text-stage-ink">{snippet.shot.alt}</span>
+                  <span className="text-stage-graphite tabular-nums">
+                    {snippet.shot.w} × {snippet.shot.h}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setWantsEditor(true)}
+                    className="ml-1 cursor-pointer rounded-full bg-stage-ink px-3 py-1 font-medium text-stage transition-opacity hover:opacity-85"
+                  >
+                    Edit image
+                  </button>
                   <button
                     type="button"
                     onClick={() => fileInput.current?.click()}
-                    className="cursor-pointer underline-offset-4 transition-colors hover:text-stage-ink hover:underline"
+                    className="cursor-pointer rounded-full px-2.5 py-1 text-stage-graphite transition-colors hover:text-stage-ink"
                   >
                     Replace
                   </button>
@@ -773,12 +808,38 @@ export function Studio() {
                       update({ shot: undefined });
                       say("Back to code.");
                     }}
-                    className="cursor-pointer underline-offset-4 transition-colors hover:text-stage-ink hover:underline"
+                    className="cursor-pointer rounded-full px-2.5 py-1 text-stage-graphite transition-colors hover:text-stage-ink"
                   >
                     Back to code
                   </button>
                 </div>
               </div>
+            ) : null}
+
+            {hydrated && editing && snippet.shot ? (
+              <ImageEditor
+                shot={snippet.shot}
+                /*
+                 * The device, as the layout computed it for this very
+                 * composition. Absent with no device, where the window is
+                 * whatever the picture needs and there is nothing to fit into.
+                 */
+                frame={
+                  canvas.metrics && snippet.device !== "none"
+                    ? {
+                        metrics: canvas.metrics,
+                        device: device(snippet.device),
+                        shell: SHELLS[snippet.shell],
+                      }
+                    : null
+                }
+                fit={snippet.shotFit}
+                onFit={(shotFit) => update({ shotFit })}
+                onChange={(shot) => update({ shot })}
+                onClose={() => setWantsEditor(false)}
+                onBusy={setBusy}
+                say={say}
+              />
             ) : null}
 
             {hydrated && s.firstRun ? (
@@ -810,6 +871,7 @@ export function Studio() {
                 label="Snippet preview"
               />
             ) : null}
+
           </div>
 
           {/* The phone edition: presets under the picture, nothing that needs

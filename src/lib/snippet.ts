@@ -225,7 +225,11 @@ export type Shot = {
    * This is what makes that reversible inside the editor, and it is a field on
    * the shot rather than an undo entry because a crop outlives everything a
    * person does after it. "Undo twelve times to get your picture back" is not
-   * an answer. It is dropped before export; see `forExport`.
+   * an answer.
+   *
+   * It never reaches an export: the renderer embeds `src` and nothing else,
+   * so the pixels a crop removed are absent from the SVG and from every raster
+   * made out of it. This copy lives in the tab, for as long as the tab does.
    */
   original?: { src: string; w: number; h: number };
 };

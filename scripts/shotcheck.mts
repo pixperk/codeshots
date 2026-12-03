@@ -41,6 +41,8 @@ await page.waitForTimeout(2500);
 
 // Paste an image the way a person does: a File on the clipboard.
 const png = await readFile("docs/terminal.png");
+// IHDR, which is always the first chunk: width and height as big-endian u32.
+const PASTED = { w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
 await page.evaluate((b64) => {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
@@ -94,6 +96,317 @@ if ((await leanLeft.count()) > 0) {
 } else {
   check("leaning it does not open a code box", false, "no lean control found");
 }
+
+// --- editing the image ---------------------------------------------------
+const viewBoxOf = () =>
+  page.evaluate(() => document.querySelector('[aria-label="Snippet preview"] svg')?.getAttribute("viewBox") ?? "");
+
+/*
+ * The embedded image's own natural size, which is the only honest witness to
+ * an edit.
+ *
+ * Every edit here is supposed to change the raster. A crop drawn as a viewBox,
+ * or a rotation drawn as a transform, leaves the original inside the exported
+ * SVG: anyone opening the file recovers everything that was supposedly removed,
+ * and for a screenshot of a dashboard that is a quiet way to leak the rest of
+ * the dashboard. Reading the natural size of the data URL proves it was
+ * re-encoded rather than re-framed.
+ */
+const naturalOf = () =>
+  page.evaluate(async () => {
+    const href = document.querySelector('[aria-label="Snippet preview"] svg image')?.getAttribute("href") ?? "";
+    if (!href) return null;
+    const img = new Image();
+    await new Promise((r) => {
+      img.onload = r;
+      img.onerror = r;
+      img.src = href;
+    });
+    return { w: img.naturalWidth, h: img.naturalHeight };
+  });
+
+const beforeCrop = await viewBoxOf();
+const pasted = await naturalOf();
+check(
+  "the pasted image is embedded at its own size",
+  pasted?.w === PASTED.w && pasted?.h === PASTED.h,
+  `${pasted?.w}x${pasted?.h}, file is ${PASTED.w}x${PASTED.h}`,
+);
+
+await page.getByRole("button", { name: "Edit image" }).click();
+await page.waitForTimeout(600);
+check("Edit image opens the editor on the crop tool", await page.getByRole("button", { name: "Crop", exact: true }).isVisible());
+check("the crop rectangle has eight handles", (await page.getByRole("button", { name: /Resize from/ }).count()) === 8);
+
+/*
+ * The rectangle is on the image, not on the stage.
+ *
+ * This is the assertion behind the whole editor. The first version drew the
+ * crop over the device window on the canvas, and a screenshot set to fill its
+ * screen is drawn with `slice` — so parts of it sit outside that window and a
+ * rectangle drawn there named different pixels than the ones under the cursor.
+ * Leaning the device made it worse, because then the window was not even
+ * axis-aligned. If the selection and the drawn image share a box, the mapping
+ * is the identity and cannot drift.
+ */
+const boxes = await page.evaluate(() => {
+  const group = document.querySelector('[aria-label="Edit image"]');
+  const img = group?.querySelector("img");
+  const sel = group?.querySelector(".cursor-move");
+  if (!img || !sel) return null;
+  const a = img.getBoundingClientRect();
+  const b = sel.getBoundingClientRect();
+  return {
+    w: a.width,
+    h: a.height,
+    dx: Math.abs(a.x - b.x),
+    dy: Math.abs(a.y - b.y),
+    dw: Math.abs(a.width - b.width),
+    dh: Math.abs(a.height - b.height),
+  };
+});
+check(
+  "the picture is actually on screen",
+  boxes !== null && boxes.w > 200 && boxes.h > 150,
+  boxes ? `${Math.round(boxes.w)}x${Math.round(boxes.h)}` : "no picture",
+);
+check(
+  "the crop rectangle sits exactly on the drawn image, not on the stage",
+  boxes !== null && boxes.dx < 2 && boxes.dy < 2 && boxes.dw < 2 && boxes.dh < 2,
+  JSON.stringify(boxes),
+);
+
+const handle = page.getByRole("button", { name: "Resize from se" });
+const hb = await handle.boundingBox();
+if (hb) {
+  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hb.x - 160, hb.y - 120, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+}
+await page.keyboard.press("Enter");
+await page.waitForTimeout(2000);
+check("dragging a handle and pressing Enter crops it", (await viewBoxOf()) !== beforeCrop);
+
+const cropped = await naturalOf();
+check(
+  "the cropped pixels are gone from the image, not just hidden",
+  cropped !== null && cropped.w > 0 && cropped.w < PASTED.w,
+  cropped ? `${cropped.w}x${cropped.h}, pasted ${PASTED.w}x${PASTED.h}` : "no image",
+);
+
+/*
+ * Apply, for people who do not know about Enter.
+ *
+ * The keystroke was the only way to finish a crop and nothing on screen said
+ * so, which made the whole tool a dead end for anybody who did not already
+ * know. Both routes have to work.
+ */
+const sw = await page.getByRole("button", { name: "Resize from sw" }).boundingBox();
+if (sw) {
+  await page.mouse.move(sw.x + sw.width / 2, sw.y + sw.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(sw.x + 70, sw.y - 50, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+}
+await page.getByRole("button", { name: "Apply", exact: true }).click();
+await page.waitForTimeout(2000);
+const applied = await naturalOf();
+check(
+  "the Apply button crops as well as the Enter key",
+  applied !== null && cropped !== null && applied.w < cropped.w,
+  `${applied?.w}x${applied?.h} from ${cropped?.w}x${cropped?.h}`,
+);
+
+// Rotate: the sides swap, in the raster.
+await page.getByRole("button", { name: "Stretch and turn" }).click();
+await page.getByRole("button", { name: "Turn a quarter right" }).click();
+await page.getByRole("button", { name: "Apply", exact: true }).click();
+await page.waitForTimeout(2000);
+const turned = await naturalOf();
+check(
+  "a quarter turn is baked in, sides swapped",
+  turned !== null && applied !== null && Math.abs(turned.w - applied.h) <= 1 && Math.abs(turned.h - applied.w) <= 1,
+  `${turned?.w}x${turned?.h} from ${applied?.w}x${applied?.h}`,
+);
+
+/*
+ * Stretching is a drag, so this is a drag.
+ *
+ * The east handle pulled outwards must widen the raster and leave the height
+ * alone. Nothing about that claim is testable from the controls: they are
+ * eight circles on the picture, and the only evidence is the picture's own
+ * size afterwards.
+ */
+const stretchHandle = page.getByRole("button", { name: "Stretch from e" });
+const sb = await stretchHandle.boundingBox();
+if (sb) {
+  await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(sb.x + 90, sb.y + sb.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+}
+await page.getByRole("button", { name: "Apply", exact: true }).click();
+await page.waitForTimeout(2000);
+const stretched = await naturalOf();
+check(
+  "dragging the east handle stretches the raster wider, same height",
+  stretched !== null && turned !== null && stretched.w > turned.w + 8 && Math.abs(stretched.h - turned.h) <= 1,
+  `${stretched?.w}x${stretched?.h} from ${turned?.w}x${turned?.h}`,
+);
+
+// Revert undoes every edit at once, back to what was pasted.
+await page.getByRole("button", { name: "Revert" }).click();
+await page.waitForTimeout(2000);
+const back = await naturalOf();
+check(
+  "Revert restores the image as it arrived",
+  back?.w === PASTED.w && back?.h === PASTED.h,
+  `${back?.w}x${back?.h}`,
+);
+check("and the composition is back where it started", (await viewBoxOf()) === beforeCrop);
+
+await page.getByRole("button", { name: "Done" }).click();
+await page.waitForTimeout(500);
+check(
+  "Done closes the editor and the canvas is back",
+  (await page.getByRole("group", { name: "Edit image" }).count()) === 0 &&
+    (await page.getByRole("button", { name: "Edit image" }).count()) === 1,
+);
+
+
+// --- fitting it into a device -------------------------------------------
+/*
+ * The editor has to show the device, or "does this screenshot fit the phone"
+ * is a question about a picture with no phone anywhere near it. These check
+ * the two claims that matter: the frame drawn is the one the renderer
+ * computed, and Cover and Fit do visibly different things to the picture.
+ */
+await page.getByRole("tab", { name: "Stage" }).click();
+await page.waitForTimeout(400);
+await page.getByRole("combobox", { name: "Device" }).click();
+await page.waitForTimeout(300);
+await page.getByRole("option", { name: /Phone/i }).first().click();
+await page.waitForTimeout(2000);
+
+await page.getByRole("button", { name: "Edit image" }).click();
+await page.waitForTimeout(800);
+
+type Rect4 = { x: number; y: number; w: number; h: number } | null;
+
+/*
+ * No helper function inside the page callback, deliberately. The callback is
+ * serialised and run in the browser, and esbuild's name-keeping rewrites a
+ * function assigned to a const into a `__name(...)` call whose helper only
+ * exists back here — so the page throws `__name is not defined`. A loop
+ * carries no such baggage.
+ */
+const framed = () =>
+  page.evaluate(() => {
+    const root = document.querySelector('[aria-label="Edit image"]');
+    const out: Record<string, { x: number; y: number; w: number; h: number } | null> = {};
+    for (const k of ["body", "screen", "area", "picture"]) {
+      const r = root?.querySelector(`[data-frame="${k}"]`)?.getBoundingClientRect();
+      out[k] = r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+    }
+    return out as { body: Rect4; screen: Rect4; area: Rect4; picture: Rect4 };
+  });
+
+const cover = await framed();
+check("the device body is drawn around the picture", (cover.body?.w ?? 0) > 50 && (cover.body?.h ?? 0) > 50);
+check(
+  "the screen sits inside the body",
+  cover.screen !== null &&
+    cover.body !== null &&
+    cover.screen.x >= cover.body.x - 1 &&
+    cover.screen.y >= cover.body.y - 1 &&
+    cover.screen.w <= cover.body.w + 1,
+  JSON.stringify(cover),
+);
+check(
+  "covering spills the picture past the screen, which is what is being lost",
+  cover.picture !== null && cover.area !== null && cover.picture.w >= cover.area.w - 1 && cover.picture.h >= cover.area.h - 1,
+  JSON.stringify({ picture: cover.picture, area: cover.area }),
+);
+
+await page.getByRole("button", { name: "Fit", exact: true }).click();
+await page.waitForTimeout(1500);
+const inside = await framed();
+check(
+  "fitting puts the whole picture inside the screen instead",
+  inside.picture !== null &&
+    inside.area !== null &&
+    inside.picture.w <= inside.area.w + 1 &&
+    inside.picture.h <= inside.area.h + 1,
+  JSON.stringify({ picture: inside.picture, area: inside.area }),
+);
+check(
+  "and the crop rectangle followed the picture",
+  await page.evaluate(() => {
+    const root = document.querySelector('[aria-label="Edit image"]');
+    const pic = root?.querySelector('[data-frame="picture"]')?.getBoundingClientRect();
+    const sel = root?.querySelector(".cursor-move")?.getBoundingClientRect();
+    return !!pic && !!sel && Math.abs(pic.width - sel.width) < 2 && Math.abs(pic.x - sel.x) < 2;
+  }),
+);
+
+/*
+ * A corner keeps the proportions, and does not run away.
+ *
+ * The scale used to be measured against the live draft rather than the size
+ * the gesture started at, so every pointer move multiplied the result of the
+ * last one and a corner dragged an inch went straight to the size limit. The
+ * ratio is the assertion; the size is the one that catches the runaway.
+ */
+await page.getByRole("button", { name: "Stretch and turn" }).click();
+await page.waitForTimeout(400);
+const beforeCorner = await naturalOf();
+const corner = await page.getByRole("button", { name: "Stretch from se" }).boundingBox();
+if (corner) {
+  await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(corner.x + 60, corner.y + 60, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+}
+await page.getByRole("button", { name: "Apply", exact: true }).click();
+await page.waitForTimeout(2000);
+const bigger = await naturalOf();
+check(
+  "a corner drag scales both sides and keeps the proportions",
+  bigger !== null &&
+    beforeCorner !== null &&
+    bigger.w > beforeCorner.w &&
+    bigger.h > beforeCorner.h &&
+    Math.abs(bigger.w / bigger.h - beforeCorner.w / beforeCorner.h) < 0.02,
+  `${bigger?.w}x${bigger?.h} from ${beforeCorner?.w}x${beforeCorner?.h}`,
+);
+check(
+  "and it does not run away to the size limit",
+  bigger !== null && beforeCorner !== null && bigger.w < beforeCorner.w * 2,
+  `${bigger?.w} against ${beforeCorner?.w}`,
+);
+
+// Stretching to the screen's own shape is the thing somebody came here to do.
+await page.getByRole("button", { name: "Stretch and turn" }).click();
+await page.getByRole("button", { name: "Stretch to the screen" }).click();
+await page.getByRole("button", { name: "Apply", exact: true }).click();
+await page.waitForTimeout(2000);
+const fitted = await framed();
+check(
+  "stretching to the screen fills it exactly",
+  fitted.picture !== null &&
+    fitted.area !== null &&
+    Math.abs(fitted.picture.w - fitted.area.w) < 2 &&
+    Math.abs(fitted.picture.h - fitted.area.h) < 2,
+  JSON.stringify({ picture: fitted.picture, area: fitted.area }),
+);
+
+await page.getByRole("button", { name: "Done" }).click();
+await page.waitForTimeout(600);
 
 // Named after itself, not after a code pane nobody can see.
 const dl = page.waitForEvent("download", { timeout: 30_000 });
