@@ -56,6 +56,27 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
+/**
+ * Whether a user agent is a crawler rather than a person.
+ *
+ * Deliberately a short list of the ones that actually execute JavaScript and
+ * therefore reach this endpoint at all, plus the tools that get pointed at it
+ * by hand. A long heuristic list would catch more and mislabel more; anything
+ * this misses stays in the data as `human`, which is the safer way to be
+ * wrong, because an inflated count is visible and a deflated one is not.
+ */
+function looksLikeABot(agent: string): boolean {
+  const ua = agent.toLowerCase();
+  return (
+    ua === "" ||
+    /bot|crawler|spider|crawl|slurp|headlesschrome|lighthouse|pagespeed|preview|monitor/.test(ua) ||
+    // `curl` and friends: a request somebody made on purpose, not a visit.
+    /^(curl|wget|python-requests|node-fetch|go-http-client|postman)/.test(ua) ||
+    // Googlebot's smartphone agent names a Nexus 5X and nothing else does now.
+    ua.includes("nexus 5x build/mmb29p")
+  );
+}
+
 function count(request: Request, env: Env, ctx: ExecutionContext): Response {
   if (request.method !== "POST") {
     return new Response(null, { status: 405, headers: { Allow: "POST" } });
@@ -63,6 +84,7 @@ function count(request: Request, env: Env, ctx: ExecutionContext): Response {
 
   const seen = (request.headers.get("Cookie") ?? "").split(";").some((c) => c.trim().startsWith(`${FLAG}=`));
   const kind = seen ? "returning" : "new";
+  const agent = request.headers.get("User-Agent") ?? "";
 
   const cf = request.cf as IncomingRequestCfProperties | undefined;
 
@@ -80,7 +102,23 @@ function count(request: Request, env: Env, ctx: ExecutionContext): Response {
       new URL(request.url).searchParams.get("p")?.slice(0, 120) ?? "/",
       // Kept coarse on purpose: enough to tell a browser from a crawler,
       // not enough to be a fingerprint.
-      (request.headers.get("User-Agent") ?? "").slice(0, 80),
+      agent.slice(0, 80),
+      /*
+       * Whether this was a person, as far as anything can tell.
+       *
+       * Recorded rather than dropped, for two reasons. A crawler hitting the
+       * site is useful to know about — Googlebot executing this script is how
+       * you find out the site is actually being indexed, which took a fix to
+       * robots.txt to achieve. And silently discarding rows makes a counter
+       * that cannot be checked against anything.
+       *
+       * It matters because the two counts disagreed and the reason was not
+       * obvious: Cloudflare Web Analytics excludes bots and this did not, so
+       * five Googlebot visits and a couple of my own curl tests were being
+       * read as traffic. `npm run visitors` now leaves them out by default and
+       * says how many it left.
+       */
+      looksLikeABot(agent) ? "bot" : "human",
     ],
     doubles: [1],
   });

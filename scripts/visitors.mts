@@ -64,12 +64,34 @@ async function sql(query: string): Promise<Array<Record<string, string | number>
 
 const since = `NOW() - INTERVAL '${days}' DAY`;
 
+/*
+ * People only, unless you ask otherwise.
+ *
+ * `blob5` is "human" or "bot". Rows written before that field existed have
+ * neither, and are counted as people, which is the safer way to be wrong: an
+ * inflated count is visible and a deflated one is not.
+ *
+ * It is worth knowing why this is here. For a day this script and Cloudflare's
+ * own dashboard disagreed by more than double, and the reason was that
+ * Cloudflare excludes bots and this did not. Five of the "visits" were
+ * Googlebot executing the page, which is genuinely good news about indexing
+ * and is not traffic.
+ */
+const HUMAN = `blob5 != 'bot'`;
+
 const totals = await sql(`
   SELECT blob1 AS kind, SUM(_sample_interval) AS hits
   FROM ${DATASET}
-  WHERE timestamp > ${since}
+  WHERE timestamp > ${since} AND ${HUMAN}
   GROUP BY kind
 `);
+
+const crawlers = await sql(`
+  SELECT SUM(_sample_interval) AS hits
+  FROM ${DATASET}
+  WHERE timestamp > ${since} AND blob5 = 'bot'
+`);
+const botHits = Number(crawlers[0]?.hits ?? 0);
 
 /*
  * `_sample_interval`, not `count()`.
@@ -98,7 +120,7 @@ if (all === 0) {
   const countries = await sql(`
     SELECT blob2 AS country, SUM(_sample_interval) AS hits
     FROM ${DATASET}
-    WHERE timestamp > ${since}
+    WHERE timestamp > ${since} AND ${HUMAN}
     GROUP BY country
     ORDER BY hits DESC
     LIMIT 8
@@ -110,4 +132,10 @@ if (all === 0) {
     }
     console.log("");
   }
+}
+
+if (botHits > 0) {
+  // Said out loud rather than quietly dropped, because a crawler reaching the
+  // site is the evidence that it is being indexed.
+  console.log(`  ${String(botHits).padStart(7)}  crawlers, not counted above\n`);
 }
