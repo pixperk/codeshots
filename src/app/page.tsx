@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { bundledLanguagesInfo, bundledThemesInfo } from "shiki";
+import { BrandMark, LanguageMark } from "@/components/BrandMark";
 import { Wordmark } from "@/components/Wordmark";
 import { BuildStage } from "@/components/landing/BuildStage";
 import { CanvasGallery } from "@/components/landing/CanvasGallery";
@@ -8,6 +9,7 @@ import { FormatScroll } from "@/components/landing/FormatScroll";
 import { GuidedDemo } from "@/components/landing/GuidedDemo";
 import { Hero } from "@/components/landing/Hero";
 import { Showcase } from "@/components/landing/Showcase";
+import { languageLabel } from "@/lib/languages";
 import { TOOL_NAMES } from "@/lib/format";
 import { SITE } from "./layout";
 
@@ -250,16 +252,157 @@ function Header() {
   );
 }
 
+/**
+ * The footer: what the thing is, where to go next, and who made it.
+ *
+ * It was a wordmark and one sentence on a single row — which is not a footer,
+ * it is the bottom border of the page with a caption. A footer is the last
+ * thing anyone reads and the only part of the page present on every route, so
+ * it is where the two questions a reader still has get answered: is there more
+ * of this, and who is behind it.
+ *
+ * Four columns, and the first is twice the width of the others, because the
+ * claim about privacy is the one that carries weight and the link lists are
+ * there to be scanned. Headings are the label style the rest of the product
+ * uses, so the column tops read as labels rather than as competing titles.
+ */
 function Footer() {
   return (
-    <footer className="border-rule border-t">
-      <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-center justify-between gap-4 px-5 py-10 sm:px-8">
-        <Wordmark className="h-4 w-auto" tone="light" />
-        <p className="max-w-[58ch] text-support text-graphite">
-          Backgrounds are generated, not bundled. Fonts are open source. Your code stays in your browser.
-        </p>
+    <footer className="mt-24 border-rule border-t">
+      <div className="mx-auto w-full max-w-[1180px] px-5 py-14 sm:px-8">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+          <div>
+            <Wordmark className="h-5 w-auto" tone="light" />
+            <p className="mt-4 max-w-[42ch] text-support text-graphite leading-relaxed">
+              Pictures of code, drawn as vector and typeset by the same engine your editor uses.
+              Backgrounds are generated, not bundled. Fonts are open source.{" "}
+              <span className="text-chalk">Your code never leaves your browser.</span>
+            </p>
+          </div>
+
+          <FooterColumn title="Product">
+            <FooterLink href="/studio">Studio</FooterLink>
+            <FooterLink href="/languages/typescript">Languages</FooterLink>
+          </FooterColumn>
+
+          <FooterColumn title="Popular">
+            {["typescript", "python", "go", "rust"].map((lang) => (
+              <FooterLink key={lang} href={`/languages/${lang}`} mark={<LanguageMark lang={lang} />}>
+                {languageLabel(lang)}
+              </FooterLink>
+            ))}
+          </FooterColumn>
+
+          <FooterColumn title="Elsewhere">
+            {/*
+             * `rel="me"` is the one piece of markup that turns a link like
+             * this into a verifiable claim of authorship rather than a
+             * decoration, so both of these carry it.
+             */}
+            {/* A personal site has no mark, so it gets the empty slot rather
+                than a stand-in glyph: the labels below it still line up, and
+                nothing is invented to fill a gap. */}
+            <FooterLink
+              href="https://pixperk.tech"
+              external
+              rel="me noreferrer"
+              mark={<span className="block size-4" />}
+            >
+              pixperk.tech
+            </FooterLink>
+            <FooterLink href="https://x.com/pixperk" external rel="me noreferrer" mark={<BrandMark name="x" />}>
+              @pixperk
+            </FooterLink>
+            <FooterLink
+              href="https://github.com/pixperk"
+              external
+              rel="me noreferrer"
+              mark={<BrandMark name="github" />}
+            >
+              pixperk
+            </FooterLink>
+          </FooterColumn>
+        </div>
+
+        <div className="mt-12 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-rule border-t pt-6 text-support text-graphite">
+          <p>
+            Made by{" "}
+            <a
+              href="https://x.com/pixperk"
+              target="_blank"
+              rel="me noreferrer"
+              className="text-chalk underline-offset-4 transition-colors hover:text-mark hover:underline"
+            >
+              @pixperk
+            </a>
+          </p>
+          {/*
+           * The one ask on the page, and it is deliberately the quietest thing
+           * on it: same size as the colophon, no accent, no button, no cup.
+           * A free tool may say once where its author is; saying it loudly is
+           * how a free tool starts to feel like a trial.
+           */}
+          <p>
+            <a
+              href="https://www.buymeacoffee.com/pixperk"
+              target="_blank"
+              rel="noreferrer"
+              className="underline-offset-4 transition-colors hover:text-chalk hover:underline"
+            >
+              Buy me a coffee
+            </a>
+          </p>
+        </div>
       </div>
     </footer>
+  );
+}
+
+function FooterColumn({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <h2 className="label text-graphite">{title}</h2>
+      <ul className="mt-3.5 flex list-none flex-col gap-2.5 p-0 text-support">{children}</ul>
+    </div>
+  );
+}
+
+function FooterLink({
+  href,
+  children,
+  external,
+  rel,
+  mark,
+}: {
+  href: string;
+  children: React.ReactNode;
+  external?: boolean;
+  rel?: string;
+  /** The brand's or language's own mark, shown before the label. */
+  mark?: React.ReactNode;
+}) {
+  // The mark is `shrink-0` and the underline is on the label alone: a rule
+  // dragged under a logo looks like a mistake rather than a hover state.
+  const className =
+    "group inline-flex items-center gap-2 text-graphite transition-colors hover:text-chalk";
+  const body = (
+    <>
+      {mark ? <span className="shrink-0 opacity-80 transition-opacity group-hover:opacity-100">{mark}</span> : null}
+      <span className="underline-offset-4 group-hover:underline">{children}</span>
+    </>
+  );
+  return (
+    <li>
+      {external ? (
+        <a href={href} target="_blank" rel={rel} className={className}>
+          {body}
+        </a>
+      ) : (
+        <Link href={href} className={className}>
+          {body}
+        </Link>
+      )}
+    </li>
   );
 }
 

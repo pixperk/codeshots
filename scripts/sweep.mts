@@ -58,14 +58,19 @@ const TERMINAL = `$ npm run build && npm test\n> 33 routes prerendered\n> 128 pa
 
 type Case = { name: string; snippet: Snippet };
 const cases: Case[] = [];
-const add = (name: string, patch: Partial<Snippet>) => {
+const add = (rawName: string, patch: Partial<Snippet>) => {
   /*
-   * Names have to be unique, because they are the only thing tying a measured
-   * result back to the case that produced it — and the file each one is
-   * written to. Two cases called `bg-none` meant one case's picture was
-   * reported against the other's dimensions, which produced a failure that
-   * described a geometry fault nothing in the renderer had committed.
+   * A name is also a file name, so it may only contain what every file system
+   * and every artifact store accepts.
+   *
+   * The aspect-ratio cases are named after the ratio — `shape-1.91:1-deep` —
+   * and a colon is legal on this machine and illegal on Windows. GitHub's
+   * artifact upload refuses the whole archive over one such path, so a red
+   * build threw away the very pictures that would have shown what went wrong:
+   * the run failed twice, once for the real reason and once for this, and the
+   * second failure is the one that hid the evidence.
    */
+  const name = rawName.replace(/[:"<>|*?\r\n]/g, "-");
   if (cases.some((c) => c.name === name)) throw new Error(`sweep: two cases named "${name}"`);
   cases.push({ name, snippet: { ...DEFAULT_SNIPPET, ...patch } });
 };
