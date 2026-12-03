@@ -214,6 +214,20 @@ export type Shot = {
   h: number;
   /** What a screen reader is told it is. */
   alt: string;
+  /**
+   * The image as it arrived, kept only while it has been cropped since.
+   *
+   * A crop here is destructive on purpose: the removed pixels are gone from
+   * the data URL rather than hidden behind a viewBox, so an exported file
+   * cannot be opened to recover what was cropped away. For a screenshot of a
+   * dashboard that is the difference between cropping and pretending to.
+   *
+   * This is what makes that reversible inside the editor, and it is a field on
+   * the shot rather than an undo entry because a crop outlives everything a
+   * person does after it. "Undo twelve times to get your picture back" is not
+   * an answer. It is dropped before export; see `forExport`.
+   */
+  original?: { src: string; w: number; h: number };
 };
 
 export const SAMPLE_CODE = `export async function retry<T>(
