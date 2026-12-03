@@ -121,13 +121,28 @@ mirror are all dragged rather than typed, and every one of them rewrites the
 raster: what you cut is gone from the file rather than hidden behind a viewBox.
 
 The device is drawn over the picture while you work, translucent, with the
-screen marked. That is the only way to answer the question anybody actually
-has, which is how much of this fits.
+screen marked, and so is the pane beside it. That is the only way to answer the
+question anybody actually has, which is how much of this fits.
+
+Mark it up with boxes, arrows and labels. They are vector and stay vector, so
+they are crisp at any size and still movable afterwards. Redaction is the one
+thing that is not: it re-encodes the picture with those pixels destroyed,
+because a black rectangle drawn over an image leaves the image underneath it in
+the file, and that is a covering rather than a redaction.
+
+A pane can hold a picture instead of code, which is how a screenshot sits
+beside the code it is about. The picture is sized to the code it stands next
+to, not the other way round.
 
 The image is read in your tab and never uploaded, which has one honest
 consequence: a composition holding a screenshot cannot be shared by link, since
 the whole picture would have to fit in the URL. The tool says so when you copy
 one rather than quietly dropping it.
+
+So it goes out as a file instead. **Save project** writes the whole
+composition, pictures included, and **Open project** reads it back. The draft
+your browser keeps holds them too, so closing the tab no longer loses the
+screenshot you pasted into it.
 
 ### Vector out, text in
 
@@ -151,6 +166,9 @@ src/lib/
   frames.ts        device geometry, ported from devices.css
   backgrounds.ts   42 generated canvases: ribbons, horizons, meshes, grain
   shot.ts          a pasted or dropped image, read in the tab
+  crop.ts          crop, trim, stretch, turn and mirror, baked into the raster
+  annotate.ts      marks, drawn once and rendered by both the studio and export
+  drafts.ts        the draft, and a composition written to a file
   stars.ts         the repository's star count, read once at build
   canonical-host.ts  one hostname, as a pure function the Worker calls
   render/
@@ -279,8 +297,8 @@ codebase are the only record of a bug that took a long time to find.
 - Lean is an affine transform, not a true perspective one, because SVG has no
   projective transform. It reads correctly at the angles offered, which is why
   the steeper ones are not offered.
-- Screenshots cannot be annotated yet. Arrows, boxes, text and a redaction
-  that bakes the pixels out are the next thing being built.
+- Marks cannot be resized once drawn, only moved and removed. Redrawing one is
+  quick; a handle on each corner is not built yet.
 
 <br>
 
