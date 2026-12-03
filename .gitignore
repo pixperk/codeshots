@@ -56,3 +56,8 @@ tmp/
 # Workers declarations. `npm run typecheck` regenerates it, so committing it
 # would only mean reviewing a diff nobody wrote.
 worker-configuration.d.ts
+
+# Intermediates from `npm run readmeshots`. The PNGs beside them are committed
+# because a README's images have to exist at the commit that references them;
+# the SVGs they were rasterised from do not.
+docs/*.svg

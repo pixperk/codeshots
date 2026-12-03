@@ -1,0 +1,22 @@
+Codeshots
+Copyright 2026 Yashaswi Mishra
+
+This product includes software developed as part of the Codeshots project
+(https://codeshots.app).
+
+Third-party material redistributed with this software:
+
+  Devicon (MIT, Copyright 2015 konpa)
+    The language marks on editor tabs, the file explorer and the status bar,
+    flattened to path data in src/lib/generated/icons.ts.
+
+  Simple Icons (CC0 1.0 Universal)
+    The X and GitHub marks in the site footer, inlined in
+    src/components/BrandMark.tsx.
+
+  devices.css (MIT, Copyright 2017 Yan Zhu)
+    The proportions the laptop, monitor and handset shells are drawn from.
+    The shapes themselves are redrawn as SVG and carry no logos, model names
+    or manufacturers' marks.
+
+Fonts are redistributed under their own licences; see public/fonts.

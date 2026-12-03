@@ -1,122 +1,264 @@
+<div align="center">
+
 # Codeshots
 
-Paste a code snippet. Codeshots runs it through the formatter that language's
-own community uses, colours it with the engine inside VS Code, draws a real
-editor around it, and exports a vector.
+**Paste a snippet. Get a picture of it that looks like your editor.**
 
-Everything runs in the browser. Pasted code never reaches a server, and a shared
-link carries the whole composition inside itself rather than pointing at a row
-in a database.
+Codeshots runs the formatter that language's own community uses, colours the
+code with the engine inside VS Code, draws a real editor around it, and exports
+a vector.
 
-```
+[**Open the studio**](https://codeshots.app/studio) &nbsp;·&nbsp;
+[codeshots.app](https://codeshots.app)
+
+</div>
+
+<br>
+
+![A TypeScript retry function in a VS Code window, on a generated canvas](docs/hero.png)
+
+<br>
+
+Everything happens in your browser. Pasted code never reaches a server, and a
+shared link carries the whole composition inside itself rather than pointing at
+a row in somebody's database.
+
+```bash
 npm install
-npm run dev        # http://localhost:3000
+npm run dev     # http://localhost:3000
 ```
 
-## What it does that other code-image tools do not
+<br>
 
-- **Formats before it draws.** 12 real formatters compiled to WebAssembly —
-  Prettier, Ruff, gofmt, clang-format, StyLua, zig fmt, Taplo, dart format,
-  sql-formatter and the rest. A language with no formatter that parses it is
-  marked *highlight only* and left exactly as pasted, because reindenting by
-  guesswork puts something wrong in front of an audience.
-- **Looks like a capture.** A VS Code theme carries sidebar, tab strip, gutter
-  and status bar colours, not only token colours, and all of it is read. The
-  minimap is drawn from the real tokens.
-- **Six editors, not one, and they differ where editors actually differ.**
-  Checked against each one's own UI, not drawn from memory. VS Code has an
-  activity rail and an EXPLORER panel; JetBrains has a navigation bar, a
-  `Project` panel with action icons and a root that shows `name ~/path`; Xcode
-  has no rail, a navigator icon row across the top of its panel, a filter
-  field at its foot and a jump bar instead of tabs; Zed has no rail and a path
-  line under plain text tabs; Sublime has no rail, a FOLDERS header, no file
-  icons and a minimap it always keeps; Neovim has relative line numbers with
-  the absolute one on the cursor line, tildes past the buffer, a Neo-tree
-  panel and a powerline statusline with the mode in it.
-- **Multi-pane.** Up to four editor groups split across or down, each with its
-  own code, language, tabs and caption.
-- **A laptop, a browser, or neither.** The laptop shell is ported from
-  devices.css so the proportions are real. Handset shells were tried and
-  dropped: a phone body is mostly screen, so a short snippet floats in empty
-  pixels and never reads as a photograph of anything.
-- **Vector export.** The picture is SVG from the start, so there is no
-  screenshot step: it scales to any size, opens in Figma as editable type, and
-  the preview and the download are the same file.
-- **An embed that is still text.** Same picture, but selectable, searchable and
-  announced properly by a screen reader.
+## What makes it different
+
+### It formats before it draws
+
+Thirteen real formatters, compiled to WebAssembly and run in the tab: Prettier,
+Ruff, gofmt, clang-format, StyLua, zig fmt, Taplo, dart format, rustfmt,
+sql-formatter and the rest. Not a reindenting heuristic. The actual tool.
+
+A language with no formatter that can parse it is marked *highlight only* and
+left exactly as you pasted it, because reformatting by guesswork puts something
+wrong in front of an audience.
+
+### It reads the whole theme, not just the token colours
+
+A VS Code theme carries sidebar, tab strip, gutter and status bar colours too.
+All 65 of them are read in full, and the minimap is drawn from your real tokens
+rather than faked with grey bars.
+
+![Neovim with relative line numbers, tildes past the buffer and a powerline statusline](docs/editors.png)
+
+### Six editors, and they differ where editors actually differ
+
+Each one was checked against its own interface rather than drawn from memory.
+VS Code has an activity rail and an EXPLORER panel. JetBrains has a navigation
+bar and a `Project` panel showing `name ~/path`. Xcode has no rail, a navigator
+icon row and a jump bar instead of tabs. Zed has a path line under plain text
+tabs. Sublime has a FOLDERS header, no file icons, and a minimap it never hides.
+Neovim has relative line numbers with the absolute one on the cursor line,
+tildes past the end of the buffer, and a powerline statusline with the mode in
+it.
+
+### Devices, drawn from real proportions
+
+<table>
+<tr>
+<td width="45%"><img src="docs/phone.png" alt="SwiftUI code on a phone screen, reflected in a glossy floor"></td>
+<td width="55%">
+
+A laptop, three desktop displays and two handsets, with proportions taken from
+devices.css and from the manufacturers' own published dimensions. The stands
+are drawn as two planes so they read as objects rather than as stickers, and a
+device standing on a floor meets its own reflection at its bottom edge.
+
+None of them carries a logo, a model name or a maker's mark. What makes
+something read as a phone is the proportion.
+
+</td>
+</tr>
+</table>
+
+![Go and SQL side by side on an ultrawide monitor](docs/monitor.png)
+
+### Mark the line you are talking about
+
+Click the gutter to focus a line, or mark one added, removed or warned. Focus
+dims everything else, which is the difference between a picture of some code
+and a picture of the point you are making.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/marks.png" alt="A snippet with one line focused and a diff marked around it"></td>
+<td width="50%"><img src="docs/terminal.png" alt="A terminal pane showing a deploy"></td>
+</tr>
+</table>
+
+Panes can be terminals too, with no gutter and no minimap, so a command and its
+output do not pretend to be a source file.
+
+### Vector out, text in
+
+The picture is SVG from the first pixel, so there is no screenshot step. It
+stays sharp at any size, opens in Figma as editable type, and the preview you
+are looking at is the file you download. The embed is the same picture, still
+selectable, still searchable, still read correctly by a screen reader.
+
+<br>
 
 ## How it is put together
 
 ```
 src/lib/
-  languages.ts   242 Shiki grammars with our own metadata layered on
-  detect.ts      scored rules that name a language from a pasted snippet
-  format.ts      formatter dispatch: Prettier, plus wasm builds of the rest
-  highlight.ts   one long-lived Shiki instance, grammars loaded on demand
-  themes.ts      curated themes, chrome palette extraction, custom themes
-  editors.ts     what chrome each editor actually has
-  frames.ts      device geometry, ported from devices.css
-  backgrounds.ts generated canvases: ribbons, horizons, meshes, grain
-  icons.ts       file-type marks
-  generated/     icons.ts, produced by `npm run icons` from Devicon
+  languages.ts     242 Shiki grammars with our own metadata layered on
+  detect.ts        scored rules that name a language from a pasted snippet
+  format.ts        formatter dispatch: Prettier, plus wasm builds of the rest
+  highlight.ts     one long-lived Shiki instance, grammars loaded on demand
+  themes.ts        65 themes, chrome palette extraction, custom themes
+  editors.ts       what chrome each editor actually has
+  frames.ts        device geometry, ported from devices.css
+  backgrounds.ts   42 generated canvases: ribbons, horizons, meshes, grain
+  stars.ts         the repository's star count, read once at build
+  canonical-host.ts  one hostname, as a pure function the Worker calls
   render/
-    layout.ts    where everything goes, as arithmetic
-    svg.ts       the one renderer
-    compose.ts   snippet -> render input
-    export.ts    SVG -> PNG/JPEG/WebP, clipboard, download
-  state.ts       the whole composition, deflated into a URL
+    layout.ts      where everything goes, as arithmetic
+    svg.ts         the one renderer
+    compose.ts     snippet to render input
+    export.ts      SVG to PNG, JPEG, WebP, clipboard, download, share sheet
+  state.ts         the whole composition, deflated into a URL
+worker.ts          /px, and one hostname. Everything else is a static asset.
 ```
 
 The renderer is the thing to understand. Every mono face shipped here is true
-monospace with an advance width measured off the font file, so glyph positions
-are a multiplication rather than a browser measurement. That is what lets one
-function produce the editor preview, the PNG, the embed and the share card from
-the same numbers — there is no second code path to drift out of agreement with
-the first, and no html-to-canvas step to lose a webfont or a shadow in.
+monospace with an advance width measured off the font file, so a glyph's
+position is a multiplication rather than a browser measurement. That is what
+lets one function produce the studio preview, the PNG, the embed and the share
+card from the same numbers. There is no second code path to drift out of
+agreement with the first, and no html-to-canvas step to lose a webfont or a
+shadow in.
 
 ### Scripts
 
 | | |
 |---|---|
 | `npm run dev` | dev server |
-| `npm run build` | production build |
+| `npm run build` | static export to `out/` |
+| `npm run typecheck` | the app and the Worker, as separate projects |
 | `npm run icons` | regenerate `src/lib/generated/icons.ts` from Devicon |
-| `npx tsx scripts/smoke.mts` | engine test; writes sample SVGs to `tmp/` |
-| `npx tsx scripts/shoot.mts` | rasterise those SVGs so they can be looked at |
-| `npx tsx scripts/drive.mts` | drive the studio in a real browser and assert |
-| `npx tsx scripts/look.mts <path> <name> <w> <h>` | screenshot a page |
-| `npx tsx scripts/scrollshots.mts <path> <name>` | screenshot at scroll positions |
+| `npm run readmeshots` | regenerate the pictures in this file |
+| `npm run visitors` | new against returning, read from Analytics Engine |
 
-`scripts/drive.mts` is the one that matters: it types on the snippet, formats
-it, pastes Python over it, clicks the gutter, checks every control has an
-accessible name, checks Escape-then-Tab escapes the editor, and downloads a
-PNG. Claims about an interface are worth nothing until something has used it.
+### Checks
 
-## Credits and licensing
+Every one of these runs in CI, and every one of them exists because something
+shipped broken.
 
-- **Shiki** (MIT) for grammars and themes — the engine inside VS Code.
-- **Devicon** (MIT, © 2015 konpa) for the language and tool marks. The marks
-  themselves remain their owners' and are used only to identify a file type,
-  the way an editor does.
-- **devices.css** (MIT, © 2017 Yan Zhu) for device geometry: bezel ratios,
-  corner radii, the dynamic island, where the side buttons sit, how far a
-  laptop base overhangs its lid. The shapes are redrawn as SVG.
+| | |
+|---|---|
+| `npm run sweep` | 263 permutations, each measured to sit inside its frame |
+| `npm run smoke` | the renderer, headless, writing sample SVGs |
+| `npm run audit` | 34 assertions over the built studio |
+| `npm run drive` | types, formats, pastes, clicks the gutter, saves a file |
+| `npm run editorcheck` | typing behaves like an editor, character by character |
+| `npm run listbox` | pickers stay on screen, including at 390px |
+| `npm run cross` | Chromium, Firefox and WebKit agree |
+| `npm run detectbench` | 33 snippets, is the language right and confident enough |
+| `npm run sitemapcheck` | every sitemap URL resolves, no robots rule lies |
+| `npm run workercheck` | www goes to the apex, nothing else moves |
+
+`drive` and `editorcheck` are the two that matter most. Claims about an
+interface are worth nothing until something has used it.
+
+<br>
+
+## Contributing
+
+Issues and pull requests are welcome.
+
+**Before you open a pull request**
+
+```bash
+npm run typecheck
+npm run build
+npm run sweep && npm run detectbench
+npm run sitemapcheck && npm run workercheck
+```
+
+Then serve the build on port 4500 and run the browser suites against it:
+
+```bash
+npx tsx scripts/serve-out.mts &   # PORT=4500
+npm run audit && npm run drive && npm run editorcheck
+npm run listbox && npm run cross
+```
+
+CI runs all of this on every push and will not deploy if any of it fails.
+
+**What helps most**
+
+- A language whose detection is wrong. Add it to `scripts/detectbench.mts`
+  with the answer you expect. A failing fixture is a complete bug report.
+- An editor drawn wrong. Screenshots of the real thing beside ours are worth
+  more than a description.
+- A formatter for a language that has none here yet, if it compiles to
+  WebAssembly and runs in a tab.
+
+**What to know before changing the renderer**
+
+Positions are arithmetic, not measurement. If you add a glyph, give it an
+advance width rather than asking the browser how wide it is, or the PNG and the
+preview will quietly disagree. `npm run sweep` is what catches that.
+
+**Comments** explain why, not what. If a line looks odd and the reason is not
+obvious, the reason belongs next to it. Several of the comments in this
+codebase are the only record of a bug that took a long time to find.
+
+<br>
+
+## Credits
+
+- **Shiki** (MIT) for grammars and themes, the engine inside VS Code.
+- **Devicon** (MIT, 2015 konpa) for the language and tool marks. The marks
+  remain their owners' and identify a file type, the way an editor does.
+- **Simple Icons** (CC0) for the X and GitHub marks in the footer.
+- **devices.css** (MIT, 2017 Yan Zhu) for device geometry: bezel ratios, corner
+  radii, the dynamic island, where the side buttons sit, how far a laptop base
+  overhangs its lid. The shapes are redrawn as SVG.
 - Fonts are OFL: JetBrains Mono, Geist Mono, Commit Mono, IBM Plex Mono, Fira
   Code, Source Code Pro, Azeret Mono, Space Mono, Instrument Sans and
   Instrument Serif.
-- Backgrounds are generated, not bundled. Apple's wallpapers are copyrighted
+- Backgrounds are generated, never bundled. Apple's wallpapers are copyrighted
   and cannot be redistributed, so the macOS-style set is drawn from scratch in
-  the same spirit. Anyone who wants the real file can upload it; it is read in
-  the tab and never leaves the browser.
+  the same spirit. Anyone who wants the real file can upload it, and it is read
+  in the tab and never leaves the browser.
 
-Device shells carry no logos, model names or manufacturer's marks.
+<br>
 
 ## Known gaps
 
-- No handset or tablet shells. They were built and removed, for the reason
-  above. Bringing them back means solving how a short snippet fills a 19.5:9
-  screen, not redrawing the body.
-- Prettier's Java and XML plugins are large; they load only when somebody
-  formats those languages, but the first format is slow.
+- Prettier's Java and XML plugins are large. They load only when somebody
+  formats those languages, so the first format of one is slow.
 - A composition with an uploaded background cannot be shared by link, because
   the image would blow past what any client will carry in a URL.
+- Lean is an affine transform, not a true perspective one, because SVG has no
+  projective transform. It reads correctly at the angles offered, which is why
+  the steeper ones are not offered.
+
+<br>
+
+## Licence
+
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for redistributed material.
+
+<br>
+
+<div align="center">
+
+Made by [@pixperk](https://x.com/pixperk) &nbsp;·&nbsp;
+[pixperk.tech](https://pixperk.tech) &nbsp;·&nbsp;
+[Buy me a coffee](https://www.buymeacoffee.com/pixperk)
+
+<sub>Every picture in this file was made by Codeshots. `npm run readmeshots`.</sub>
+
+</div>
