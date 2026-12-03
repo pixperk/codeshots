@@ -235,47 +235,9 @@ interface are worth nothing until something has used it.
 
 ## Contributing
 
-Issues and pull requests are welcome.
-
-**Before you open a pull request**
-
-```bash
-npm run typecheck
-npm run build
-npm run sweep && npm run detectbench
-npm run sitemapcheck && npm run workercheck
-```
-
-Then serve the build on port 4500 and run the browser suites against it:
-
-```bash
-npx tsx scripts/serve-out.mts &   # PORT=4500
-npm run audit && npm run drive && npm run editorcheck
-npm run listbox && npm run cross
-```
-
-CI runs all of this on every push and will not deploy if any of it fails.
-
-**What helps most**
-
-- A language whose detection is wrong. Add it to `scripts/detectbench.mts`
-  with the answer you expect. A failing fixture is a complete bug report.
-- An editor drawn wrong. Screenshots of the real thing beside ours are worth
-  more than a description.
-- A formatter for a language that has none here yet, if it compiles to
-  WebAssembly and runs in a tab.
-- Anything about screenshots. That half is new and has seen far less use than
-  the code half.
-
-**What to know before changing the renderer**
-
-Positions are arithmetic, not measurement. If you add a glyph, give it an
-advance width rather than asking the browser how wide it is, or the PNG and the
-preview will quietly disagree. `npm run sweep` is what catches that.
-
-**Comments** explain why, not what. If a line looks odd and the reason is not
-obvious, the reason belongs next to it. Several of the comments in this
-codebase are the only record of a bug that took a long time to find.
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the
+checks to run before opening one, what helps most, and the three things to know
+before touching the renderer.
 
 <br>
 
