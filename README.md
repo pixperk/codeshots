@@ -228,8 +228,8 @@ shipped broken.
 | `npm run sitemapcheck` | every sitemap URL resolves, no robots rule lies |
 | `npm run workercheck` | www goes to the apex, nothing else moves |
 
-`drive` and `editorcheck` are the two that matter most. Claims about an
-interface are worth nothing until something has used it.
+`drive`, `editorcheck` and `shotcheck` are the three that matter most. Claims
+about an interface are worth nothing until something has used it.
 
 <br>
 
