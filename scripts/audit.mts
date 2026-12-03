@@ -7,6 +7,7 @@
  * should be visible — that the rendered SVG actually changed.
  */
 import { chromium, type Page } from "playwright";
+import { skipFirstRun } from "./lib/first-run.mjs";
 /** The server to drive. `BASE=http://localhost:3100` points it at a build. */
 const BASE = process.env.BASE ?? "http://localhost:3000";
 
@@ -57,6 +58,7 @@ async function settle(ms = 900) {
 }
 
 await page.goto(`${BASE}/studio`, { waitUntil: "networkidle", timeout: 60_000 });
+  await skipFirstRun(page);
 await page.evaluate(() => document.fonts.ready);
 await settle(2500);
 

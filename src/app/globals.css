@@ -334,7 +334,17 @@
     position: relative;
     margin-inline: auto;
     width: 100%;
-    max-width: 1080px;
+    /*
+     * Grows with the screen instead of stopping at 1080px.
+     *
+     * A fixed cap is right up to about a laptop and wrong past it: on a
+     * 2560-wide display the shot held a third of the width and the other two
+     * thirds were empty black, so the hero read as a page that had failed to
+     * fill its own viewport. The viewport term keeps it the size it already
+     * was on a laptop — 76vw of 1440 is 1094 — and lets it take more of the
+     * room only where there is room to take.
+     */
+    max-width: min(1680px, 76vw);
     border-radius: 16px;
     /*
      * A hairline, which is the whole trick Linear's shot uses: without it a
@@ -609,6 +619,9 @@
       opacity: 0;
       animation: cs-beat linear both;
       animation-timeline: --stage;
+      /* Four stacked layers that fade, blur and scale: worth promoting, and
+         cheap because only two are ever non-transparent at once. */
+      will-change: opacity, transform, filter;
     }
     /*
      * The ranges overlap, and that is the whole point.
@@ -623,16 +636,24 @@
      *
      * Overlapping each range with its neighbour by exactly the length of the
      * fade turns those gaps into crossfades: something is always legible.
+     *
+     * The overlaps are small on purpose. An earlier pass gave each beat a
+     * fourteen-point fade and a fourteen-point overlap, which meant two beats
+     * were half-visible over a third of the section — a long dissolve that
+     * never settles on anything, and which reads as mush rather than as four
+     * steps. Four points of overlap is enough to avoid a gap and short enough
+     * that each beat then simply sits still, which is what makes a sequence
+     * feel deliberate instead of restless.
      */
     .beat-1 {
       /* Starts already on screen. Its range begins the moment the section is
          fully in view, so fading in from nothing there means the stage
          arrives empty. */
       animation-name: cs-beat-first;
-      animation-range: contain 0% contain 34%;
+      animation-range: contain 0% contain 30%;
     }
-    .beat-2 { animation-range: contain 20% contain 56%; }
-    .beat-3 { animation-range: contain 42% contain 78%; }
+    .beat-2 { animation-range: contain 26% contain 56%; }
+    .beat-3 { animation-range: contain 52% contain 82%; }
     .beat-4 {
       /*
        * Ends on screen, and stays there.
@@ -650,7 +671,7 @@
        * showing its conclusion, which is what it should have been doing.
        */
       animation-name: cs-beat-last;
-      animation-range: contain 64% contain 100%;
+      animation-range: contain 78% contain 100%;
     }
 
     /* The headline above a stage lifts away as the stage takes over. */
@@ -662,44 +683,76 @@
   }
 }
 
+/*
+ * Arrives, settles, then stays put.
+ *
+ * It used to scale continuously from 0.62 to 1.04 across the entire section,
+ * so the picture was never still: every line of copy was read against a
+ * subject that was quietly creeping larger underneath it. Reaching full size
+ * in the first fifth and barely moving after that gives the eye something
+ * fixed to read against, which is most of what "smooth" means here.
+ */
 @keyframes cs-stage-grow {
   0% {
-    transform: scale(0.62) translateY(18px);
-    opacity: 0.55;
+    transform: scale(0.88) translateY(12px);
+    opacity: 0.65;
+    animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
   }
-  22% {
-    transform: scale(0.82) translateY(0);
-    opacity: 1;
-  }
+  18%,
   100% {
-    transform: scale(1.04);
+    /* Settles once and then holds. Anything still moving under four changes
+       of copy is something the eye keeps checking instead of reading. */
+    transform: none;
     opacity: 1;
   }
 }
 
+/*
+ * A dissolve, not a switch.
+ *
+ * Three things make a cross-fade comfortable rather than abrupt, and this had
+ * none of them. Opacity alone reads as a flicker, because the eye is very good
+ * at noticing something appear and has nothing to follow it in. A little blur
+ * gives the arrival somewhere to come from. A little scale and lift give it a
+ * direction — cards rise in and rise away, which is the motion a dealt deck
+ * already has. And easing each segment stops the fade tracking the trackpad
+ * linearly, which is what made it feel mechanical even when the timing was
+ * right.
+ */
 @keyframes cs-beat {
-  0%,
-  100% {
+  0% {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(12px) scale(0.985);
+    filter: blur(6px);
+    animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
   }
-  14%,
-  86% {
+  13%,
+  87% {
     opacity: 1;
     transform: none;
+    filter: blur(0);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.45, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.985);
+    filter: blur(6px);
   }
 }
 
 /* The first beat is already there when the stage arrives. */
 @keyframes cs-beat-first {
   0%,
-  86% {
+  87% {
     opacity: 1;
     transform: none;
+    filter: blur(0);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.45, 1);
   }
   100% {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(-10px) scale(0.985);
+    filter: blur(6px);
   }
 }
 
@@ -707,12 +760,15 @@
 @keyframes cs-beat-last {
   0% {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(12px) scale(0.985);
+    filter: blur(6px);
+    animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
   }
-  14%,
+  13%,
   100% {
     opacity: 1;
     transform: none;
+    filter: blur(0);
   }
 }
 

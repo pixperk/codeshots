@@ -25,6 +25,16 @@ export function useSnippet() {
   const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [dirty, setDirty] = useState(false);
+  /**
+   * Nothing was restored: no share link, no `?lang`, no saved draft.
+   *
+   * Which means this is somebody's first look at the studio, and the editor
+   * is showing them a file they did not write. `dirty` nearly answers this
+   * already, but not quite — arriving from a share link restores a snippet
+   * without marking anything dirty, and that visitor is emphatically not
+   * being shown an empty studio.
+   */
+  const [firstRun, setFirstRun] = useState(false);
   const [, forceHistory] = useState(0);
 
   const past = useRef<Snippet[]>([]);
@@ -81,6 +91,7 @@ export function useSnippet() {
       return;
     }
 
+    let restoredDraft = false;
     try {
       const draft = window.localStorage.getItem(STORAGE_KEY);
       if (draft) {
@@ -88,11 +99,13 @@ export function useSnippet() {
         if (restored) {
           setSnippet(restored.snippet);
           setDirty(true);
+          restoredDraft = true;
         }
       }
     } catch {
       // A browser with storage switched off still gets a working editor.
     }
+    if (!restoredDraft) setFirstRun(true);
     setHydrated(true);
   }, []);
 
@@ -292,10 +305,15 @@ export function useSnippet() {
     [customThemes],
   );
 
+  const leaveFirstRun = useCallback(() => setFirstRun(false), []);
+
   return {
     snippet,
     /** False until the first change of any kind. Used for first-run hints. */
     dirty,
+    /** True only on a genuinely empty-handed first visit. */
+    firstRun,
+    leaveFirstRun,
     update,
     updatePane,
     addPane,

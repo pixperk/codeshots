@@ -35,8 +35,42 @@ function isKnownLang(id: string): boolean {
   return id === "text" || id === "plaintext" || id in bundledLanguages;
 }
 
+/**
+ * The regex engine Shiki will use, chosen for the browser we are actually in.
+ *
+ * Shiki matches grammars with Oniguruma compiled to WebAssembly, which is
+ * right everywhere it is available and fatal where it is not. Safari's
+ * Lockdown Mode removes `WebAssembly` from the page entirely — and because
+ * every picture this product draws begins with a highlight, losing the engine
+ * does not degrade the studio, it blanks it: no canvas, no error, nothing.
+ *
+ * Shiki ships a second engine built on JavaScript's own RegExp, and it is a
+ * genuine fallback rather than a stub. `forgiving` tells it to skip the
+ * handful of Oniguruma patterns it cannot express instead of throwing, so a
+ * grammar that leans on one of them loses a little colour rather than the
+ * whole page.
+ *
+ * It is imported only when it is needed, so the overwhelming majority of
+ * visitors never download it.
+ */
+async function regexEngine() {
+  if (typeof WebAssembly !== "undefined") return undefined;
+  const { createJavaScriptRegexEngine } = await import("shiki/engine/javascript");
+  return createJavaScriptRegexEngine({ forgiving: true });
+}
+
 async function highlighter(): Promise<Highlighter> {
-  instance ??= createHighlighter({ themes: [], langs: [] }) as Promise<Highlighter>;
+  instance ??= (async () => {
+    const engine = await regexEngine();
+    return createHighlighter({
+      themes: [],
+      langs: [],
+      // Passing `engine: undefined` is not the same as leaving it out: Shiki
+      // reads the key, so the default WebAssembly engine has to be reached by
+      // omission.
+      ...(engine ? { engine } : {}),
+    }) as Promise<Highlighter>;
+  })();
   return instance;
 }
 

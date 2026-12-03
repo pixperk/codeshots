@@ -14,6 +14,7 @@ import { embedSnippetHtml, encodeSnippet, fits, studioUrl } from "@/lib/state";
 import { isCustomTheme } from "@/lib/themes";
 import { useSnippet } from "@/lib/useSnippet";
 import { Listbox } from "./Listbox";
+import { FirstRun } from "./FirstRun";
 import { Rail } from "./Rail";
 
 type Note = { id: number; text: string; tone: "ok" | "warn" } | null;
@@ -248,6 +249,8 @@ export function Studio() {
       if (!pane) return;
 
       e.preventDefault();
+      // A paste is the first visit ending, whichever screen it lands on.
+      s.leaveFirstRun();
       updatePane(pane.id, { code: text }, { coalesce: false });
       // The same second step as a paste into the box: detect the language, and
       // drop the line marks that belonged to the code just replaced.
@@ -256,7 +259,7 @@ export function Studio() {
 
     window.addEventListener("paste", onWindowPaste);
     return () => window.removeEventListener("paste", onWindowPaste);
-  }, [activePane, updatePane]);
+  }, [activePane, updatePane, s]);
 
 
   /**
@@ -551,7 +554,7 @@ export function Studio() {
           <button
             type="button"
             onClick={doCopyImage}
-            disabled={busy !== null}
+            disabled={busy !== null || s.firstRun}
             title="Copy as PNG (⌘⇧C)"
             className="cursor-pointer rounded-md bg-stage-ink px-3.5 py-1.5 text-[13px] font-medium text-stage transition-opacity hover:opacity-90 disabled:opacity-50"
           >
@@ -560,7 +563,7 @@ export function Studio() {
           <button
             type="button"
             onClick={doExport}
-            disabled={busy !== null}
+            disabled={busy !== null || s.firstRun}
             title="Save (⌘S)"
             className="hidden cursor-pointer rounded-md border border-stage-rule px-3 py-1.5 text-[13px] transition-colors hover:border-stage-ink/40 hover:bg-stage-raised disabled:opacity-50 sm:block"
           >
@@ -606,7 +609,18 @@ export function Studio() {
             className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6 lg:p-10"
             onPaste={(e) => pasteHandler(e, activePane?.id ?? "")}
           >
-            {hydrated ? (
+            {hydrated && s.firstRun ? (
+              /* The first visit gets an invitation, not somebody else's file.
+                 It is shown in place of the canvas rather than over it, so
+                 there is nothing behind it to clear out or wonder about. */
+              <FirstRun
+                onPick={(picked) => {
+                  s.replace(picked);
+                  s.leaveFirstRun();
+                }}
+                onDismiss={s.leaveFirstRun}
+              />
+            ) : hydrated ? (
               <SnippetCanvas
                 snippet={snippet}
                 onPaneChange={updatePane}
@@ -657,6 +671,10 @@ export function Studio() {
                 {m.width} × {m.height}
                 {format !== "svg" ? ` · ${m.width * scale} × ${m.height * scale}` : " · vector"}
               </span>
+            ) : s.firstRun ? (
+              // Nothing is being rendered yet, and saying otherwise is a lie
+              // that never resolves.
+              <span>Waiting for your code</span>
             ) : (
               <span>Rendering…</span>
             )}

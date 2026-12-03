@@ -22,6 +22,7 @@
  * Run: `npm run cross`, or `BASE=... npm run cross` against a deployment.
  */
 import { chromium, firefox, webkit, type Browser, type BrowserType } from "playwright";
+import { skipFirstRun } from "./lib/first-run.mjs";
 
 const BASE = process.env.BASE ?? "http://127.0.0.1:4500";
 
@@ -66,6 +67,7 @@ for (const [name, engine] of ENGINES) {
 
   // --- the studio ----------------------------------------------------------
   await page.goto(`${BASE}/studio`, { waitUntil: "load" });
+  await skipFirstRun(page);
   await page.waitForTimeout(4000);
   const drawn = await page.evaluate(() => {
     const svg = document.querySelector('main [role="img"] svg');

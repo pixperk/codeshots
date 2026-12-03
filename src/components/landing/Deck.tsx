@@ -98,7 +98,7 @@ export function Deck() {
 
   return (
     <div className="hero-shot" aria-label="A Codeshots export: a TypeScript retry function in a VS Code window">
-      {ready ? <SnippetCanvas snippet={SHOT} scale="fit-width" maxScale={1.15} label="" /> : null}
+      {ready ? <SnippetCanvas snippet={SHOT} scale="fit-width" maxScale={1.8} label="" /> : null}
     </div>
   );
 }

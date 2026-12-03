@@ -7,6 +7,7 @@
  * reader would read out.
  */
 import { chromium } from "playwright";
+import { skipFirstRun } from "./lib/first-run.mjs";
 
 /** The server to drive. `BASE=http://localhost:3100` points it at a build. */
 const BASE = process.env.BASE ?? "http://localhost:3000";
@@ -28,6 +29,7 @@ function check(name: string, ok: boolean, detail = "") {
 }
 
 await page.goto(`${BASE}/studio`, { waitUntil: "networkidle" });
+  await skipFirstRun(page);
 await page.evaluate(() => document.fonts.ready);
 await page.waitForTimeout(2500);
 
