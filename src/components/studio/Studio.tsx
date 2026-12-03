@@ -333,7 +333,19 @@ export function Studio() {
     const retry = async (): Promise<boolean> => {
       for (const lang of second()) {
         const attempt = await formatCode(pane.code, lang, { indent: snippet.tabSize });
-        if (!attempt.ok) continue;
+        if (!attempt.ok) {
+          // A formatter this browser cannot run is not a wrong guess about the
+          // language — it is the right guess and a missing engine, and the
+          // person needs to hear that rather than the next language along.
+          if (attempt.reason === "no-wasm") {
+            say(
+              `${attempt.tool} needs WebAssembly, which this browser has turned off. Open Codeshots in Chrome, Brave or Firefox to format — everything else here still works.`,
+              "warn",
+            );
+            return true;
+          }
+          continue;
+        }
 
         const patch: Partial<Pane> = { ...forLanguage(pane, lang) };
         if (attempt.changed) patch.code = attempt.code;
@@ -387,14 +399,19 @@ export function Studio() {
       }
 
       say(
-        result.reason === "unsupported"
-          ? `No formatter parses ${languageLabel(pane.lang)}.`
-          : // Naming the language is the whole point of the message. "'(' expected"
-            // tells you nothing on its own; "could not parse this as TypeScript"
-            // tells you to go and change the language, which is the fix.
-            `${result.tool} could not parse this as ${languageLabel(pane.lang)}. If it is not ${languageLabel(
-              pane.lang,
-            )}, set the language under Panes.`,
+        result.reason === "no-wasm"
+          ? // Not a wrong language: a browser that cannot run the tool. Safari
+            // in Lockdown Mode removes WebAssembly, and most of these
+            // formatters are the upstream binary compiled to it.
+            `${result.tool} needs WebAssembly, which this browser has turned off. Open Codeshots in Chrome, Brave or Firefox to format — everything else here still works.`
+          : result.reason === "unsupported"
+            ? `No formatter parses ${languageLabel(pane.lang)}.`
+            : // Naming the language is the whole point of the message. "'(' expected"
+              // tells you nothing on its own; "could not parse this as TypeScript"
+              // tells you to go and change the language, which is the fix.
+              `${result.tool} could not parse this as ${languageLabel(pane.lang)}. If it is not ${languageLabel(
+                pane.lang,
+              )}, set the language under Panes.`,
         "warn",
       );
       return;

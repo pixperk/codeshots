@@ -239,6 +239,7 @@ const narrow = await browser.newContext({
 });
 const small = await narrow.newPage();
 await small.goto(`${BASE}/studio`, { waitUntil: "networkidle" });
+await skipFirstRun(small);
 await small.waitForTimeout(1500);
 const overflow = await small.evaluate(
   () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -256,16 +257,22 @@ if ((await small390.count()) > 0) {
     return b.left >= 0 && b.right <= window.innerWidth + 1 ? "inside" : `off-screen ${Math.round(b.left)}..${Math.round(b.right)}`;
   });
   check("the popup stays on screen at 390px", fits === "inside", fits);
+  // Leave it closed, or the next click toggles this one shut instead of
+  // opening the one being tested.
+  await small.keyboard.press("Escape");
+  await small.waitForTimeout(300);
 }
 
-// A control low in a scrolling sheet: the list must go where the room is, and
-// never run off the bottom of the display.
-await small.getByRole("button", { name: /Settings/i }).click();
-await small.waitForTimeout(400);
-// The shell controls live on Stage since Look grew too long to scroll.
-await small.getByRole("tab", { name: "Stage" }).click();
-await small.waitForTimeout(300);
-const device = small.getByRole("combobox", { name: "Device" });
+/*
+ * A control at the very bottom of the display: the list must open upwards into
+ * the room it has, and never run off the edge.
+ *
+ * It used to open the rail to reach the Device picker, but the rail is a
+ * desktop control now — a phone gets the preset strip instead. The export
+ * controls in the footer are the lowest listboxes a phone has, which makes
+ * them the better test of this anyway.
+ */
+const device = small.getByRole("combobox", { name: /pixel scale/i });
 await device.click();
 await small.waitForTimeout(400);
 const placed = await small.evaluate(() => {

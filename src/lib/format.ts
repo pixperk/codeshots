@@ -41,6 +41,7 @@ export const DEFAULT_FORMAT_OPTIONS: FormatOptions = {
 export type FormatOutcome =
   | { ok: true; code: string; tool: string; changed: boolean }
   | { ok: false; reason: "unsupported"; tool?: undefined }
+  | { ok: false; reason: "no-wasm"; tool: string }
   | { ok: false; reason: "failed"; message: string; tool: string };
 
 /** Human name of the tool behind a formatter id, shown in the editor. */
@@ -73,6 +74,9 @@ export const TOOL_NAMES: Record<FormatterId, string> = {
   dart: "dart format",
   rustfmt: "rustfmt",
 };
+
+/** The formatters that are an upstream binary compiled to WebAssembly. */
+const WASM_FORMATTERS = new Set<FormatterId>(["ruff", "gofmt", "clang", "lua", "zig", "taplo", "dart", "rustfmt"]);
 
 export function formatterFor(langId: string): FormatterId | undefined {
   return findLanguage(langId)?.formatter;
@@ -351,6 +355,21 @@ export async function formatCode(
 ): Promise<FormatOutcome> {
   const id = formatterFor(langId);
   if (!id) return { ok: false, reason: "unsupported" };
+
+  /*
+   * Most of these formatters are the real upstream tool compiled to
+   * WebAssembly, so a browser without WebAssembly cannot run them at all.
+   * Safari in Lockdown Mode is exactly that browser.
+   *
+   * Saying so is the whole point of this check. Without it the failure fell
+   * through to the generic path and told somebody their Go was not valid
+   * TypeScript, which is both wrong and unactionable. Prettier and
+   * sql-formatter are plain JavaScript and keep working, so most people in
+   * Lockdown Mode never meet this at all.
+   */
+  if (WASM_FORMATTERS.has(id) && typeof WebAssembly === "undefined") {
+    return { ok: false, reason: "no-wasm", tool: TOOL_NAMES[id] };
+  }
 
   const opts: FormatOptions = { ...DEFAULT_FORMAT_OPTIONS, ...options };
   const tool = TOOL_NAMES[id];
