@@ -222,6 +222,7 @@ shipped broken.
 | `npm run drive` | types, formats, pastes, clicks the gutter, saves a file |
 | `npm run editorcheck` | typing behaves like an editor, character by character |
 | `npm run shotcheck` | a pasted image goes through the pipeline, and edits bake |
+| `npm run vitals` | the page does not jump while it loads |
 | `npm run listbox` | pickers stay on screen, including at 390px |
 | `npm run cross` | Chromium, Firefox and WebKit agree |
 | `npm run detectbench` | 33 snippets, is the language right and confident enough |

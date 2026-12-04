@@ -30,6 +30,7 @@ Then serve the build on port 4500 and run the browser suites against it:
 npx tsx scripts/serve-out.mts &   # PORT=4500
 npm run audit && npm run drive && npm run editorcheck
 npm run shotcheck && npm run listbox && npm run cross
+npm run vitals
 ```
 
 CI runs all of this on every push and will not deploy if any of it fails.

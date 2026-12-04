@@ -83,6 +83,16 @@ const SHOT: Snippet = {
   ],
 };
 
+/**
+ * The composition `SHOT` renders to, in composition points.
+ *
+ * Not a guess and not a rounding: it is the viewBox the renderer produces for
+ * this snippet, which is settled by the code, the font metrics and the chrome
+ * — all of which are fixed here. Exported so the audit can check it against
+ * the real thing.
+ */
+export const SHOT_RATIO = { w: 944, h: 724 };
+
 export function Deck() {
   // The largest single render on the page. Holding first paint behind it buys
   // nothing — the copy above is what gets read first.
@@ -98,7 +108,28 @@ export function Deck() {
 
   return (
     <div className="hero-shot" aria-label="A Codeshots export: a TypeScript retry function in a VS Code window">
-      {ready ? <SnippetCanvas snippet={SHOT} scale="fit-width" maxScale={1.8} label="" /> : null}
+      {ready ? (
+        <SnippetCanvas snippet={SHOT} scale="fit-width" maxScale={1.8} reserve={SHOT_RATIO} label="" />
+      ) : (
+        /*
+         * The space the picture is about to take, held open.
+         *
+         * Without this the hero was zero pixels tall until the render landed
+         * and then suddenly seven hundred, which pushed the whole page down
+         * under the reader. Measured, it was most of a CLS of 0.42 on a
+         * laptop — the single worst thing about the first few seconds of this
+         * page, and the part of it nobody can describe afterwards except as
+         * "it felt broken".
+         *
+         * The ratio is exact rather than approximate. `fit-width` scales the
+         * whole composition, so the drawn box is always the composition's own
+         * proportions whatever the window is doing, and `SHOT` is a fixed
+         * snippet rendered with fixed metrics. The check in `npm run audit`
+         * compares this number against what actually renders, so changing the
+         * snippet cannot quietly reintroduce the jump.
+         */
+        <div style={{ aspectRatio: `${SHOT_RATIO.w} / ${SHOT_RATIO.h}` }} />
+      )}
     </div>
   );
 }

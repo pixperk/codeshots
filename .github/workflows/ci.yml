@@ -191,6 +191,13 @@ jobs:
       - name: Screenshots — a pasted image goes through the same pipeline
         run: npm run shotcheck
 
+      # A page that jumps while it loads is the one failure a reader
+      # experiences as the site being broken rather than slow, and it breaks
+      # no assertion anywhere else: the landing page sat at 0.47 on a laptop
+      # and 0.72 on a phone while every other suite was green.
+      - name: Vitals — the page does not jump while it loads
+        run: npm run vitals
+
       # Every suite writes its renders here. On a failure they are the fastest
       # way to see what went wrong, and they are worthless after a green run.
       - name: Keep what the failure produced

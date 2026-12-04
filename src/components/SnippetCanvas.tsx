@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { monoFont } from "@/lib/fonts";
 import { codePadX, type GroupBox, type Metrics } from "@/lib/render/layout";
 import { compose, previewKey } from "@/lib/render/compose";
@@ -52,9 +52,39 @@ type Props = {
   scale?: "fit" | "fit-width" | number;
   maxScale?: number;
   onState?: (state: CanvasState) => void;
+  /**
+   * The shape to hold while the first render is being measured.
+   *
+   * Without it the box is a fixed 440x280 until the renderer has run, which
+   * is harmless in a studio pane centred in a padded area and ruinous on a
+   * page: the hero held its space correctly, then this collapsed it to 280
+   * pixels the instant the canvas mounted, then it grew back. Most of a CLS
+   * of 0.42 was that one flinch.
+   *
+   * Given the composition's own proportions, the placeholder is the size the
+   * picture is about to be, and nothing moves at all.
+   */
+  reserve?: { w: number; h: number };
   className?: string;
   label?: string;
 };
+
+/**
+ * The fit measurement runs before the browser paints, not after.
+ *
+ * `fitScale` starts at 1, and the effect that corrects it used to run after
+ * the commit — so on the frame the render first arrived, the box was painted
+ * at full size and then corrected. In a studio pane that is a flicker nobody
+ * reports. In the landing hero it was a 296x227 box becoming 296x724 for one
+ * frame and back, which is a page jumping half a screen under the reader
+ * while they are still deciding whether to stay.
+ *
+ * A layout effect runs after the DOM is updated and before paint, so the
+ * corrected size is the first one shown. On the server there is no layout to
+ * measure and React warns about the hook, so this falls back there; the
+ * component renders nothing measurable until it is in a browser anyway.
+ */
+const useFitEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export function SnippetCanvas({
   snippet,
@@ -65,6 +95,7 @@ export function SnippetCanvas({
   scale = "fit",
   maxScale = 1,
   onState,
+  reserve,
   className,
   label,
 }: Props) {
@@ -135,7 +166,7 @@ export function SnippetCanvas({
   // The parent is measured, never this element. This element is sized by the
   // picture inside it, so measuring it would ask "how much room is there?" and
   // get back "as much as I am already using" — a loop that can only ever grow.
-  useEffect(() => {
+  useFitEffect(() => {
     if ((scale !== "fit" && scale !== "fit-width") || !outer.current || !render)
       return;
 
@@ -208,7 +239,11 @@ export function SnippetCanvas({
         style={
           m
             ? { width: m.width * effective, height: m.height * effective }
-            : { width: error ? 0 : 440, height: error ? 0 : 280 }
+            : error
+              ? { width: 0, height: 0 }
+              : reserve
+                ? { width: "100%", aspectRatio: `${reserve.w} / ${reserve.h}` }
+                : { width: 440, height: 280 }
         }
       >
         {!m && !error ? (
