@@ -446,19 +446,63 @@ export function Studio() {
    * Both listeners are needed: without `dragover` being cancelled the browser
    * navigates away to the file, which loses whatever was in the editor.
    */
+  /**
+   * Whether a file is being dragged over the window right now.
+   *
+   * Dropping has always worked and never looked like it would: the page sat
+   * completely inert while a file hovered over it, so the only way to find out
+   * whether this was a thing you could do was to let go and see. A target that
+   * appears while you are still holding the file answers that before the
+   * decision has to be made.
+   */
+  const [dragging, setDragging] = useState(false);
+
   useEffect(() => {
+    /*
+     * A depth counter, not a boolean.
+     *
+     * `dragenter` and `dragleave` fire for every element the pointer crosses,
+     * so moving across the canvas fires a leave for the element behind and an
+     * enter for the one in front, in that order. Toggling a flag on each makes
+     * the target flicker on and off all the way across the page; counting the
+     * pairs is the arrangement that does not.
+     */
+    let depth = 0;
+    const holdingFiles = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes("Files"));
+
+    const enter = (e: DragEvent) => {
+      if (!holdingFiles(e)) return;
+      depth += 1;
+      setDragging(true);
+    };
+    const leave = (e: DragEvent) => {
+      if (!holdingFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDragging(false);
+    };
     const over = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+      if (!holdingFiles(e)) return;
+      // Without this the browser navigates away to the file, which loses
+      // whatever was in the editor.
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
     };
     const drop = (e: DragEvent) => {
+      depth = 0;
+      setDragging(false);
       const image = imageFrom(e.dataTransfer);
       if (!image) return;
       e.preventDefault();
       void acceptShot(image);
     };
+
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragleave", leave);
     window.addEventListener("dragover", over);
     window.addEventListener("drop", drop);
     return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragleave", leave);
       window.removeEventListener("dragover", over);
       window.removeEventListener("drop", drop);
     };
@@ -1156,6 +1200,39 @@ export function Studio() {
           </footer>
         </main>
       </div>
+
+      {/*
+       * The drop target, while a file is still in the air.
+       *
+       * Over everything and through to nothing: `pointer-events-none` matters
+       * more than it looks, because an overlay that takes the pointer eats the
+       * drag events the window is listening for and the drop lands on this
+       * instead of on the page.
+       *
+       * It says what will happen, not just that something will. Dropping a
+       * picture replaces what is on the canvas, which is the right behaviour
+       * and a nasty surprise when a two pane composition vanishes, so the
+       * target says so while there is still time to not let go.
+       */}
+      {dragging ? (
+        <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center p-6 sm:p-10">
+          <div className="absolute inset-0 bg-void/55 backdrop-blur-[2px]" />
+          <div className="drop-target relative flex flex-col items-center gap-3 rounded-2xl border-2 border-stage-ink/35 border-dashed bg-stage/85 px-10 py-9 text-center">
+            <svg viewBox="0 0 24 24" className="size-7 text-stage-ink" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+              <title>A picture</title>
+              <rect x="3" y="4" width="18" height="16" rx="2.5" />
+              <path d="M3.5 16.5 9 11l4 4 2.5-2.5 5 5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="15.5" cy="8.5" r="1.4" />
+            </svg>
+            <p className="font-display text-[19px] tracking-[-0.02em] text-stage-ink">Drop it anywhere</p>
+            <p className="max-w-[34ch] text-[13px] leading-relaxed text-stage-graphite">
+              {hydrated && (snippet.panes.length > 1 || snippet.panes[0]?.code.trim() || snippet.panes[0]?.shot)
+                ? "It becomes the subject, replacing what is on the canvas. \u2318Z brings that back."
+                : "It becomes the subject. Nothing is uploaded: the picture is read in this tab."}
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {/* Projects are JSON rather than pictures, so they get their own. */}
       <input

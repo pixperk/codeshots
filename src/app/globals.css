@@ -784,3 +784,32 @@
     transform: none;
   }
 }
+
+/*
+ * The drop target, arriving.
+ *
+ * A hundred and ten milliseconds and a two pixel rise: enough that the target
+ * is seen to appear rather than to have always been there, short enough that
+ * it is already solid by the time a hand holding a file has crossed the
+ * window. Anything slower is a fade somebody is waiting on.
+ */
+.drop-target {
+  animation: cs-drop 110ms ease-out both;
+}
+
+@keyframes cs-drop {
+  from {
+    opacity: 0;
+    transform: translateY(2px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-target {
+    animation: none;
+  }
+}

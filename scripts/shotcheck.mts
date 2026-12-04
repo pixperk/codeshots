@@ -39,6 +39,48 @@ function check(what: string, ok: boolean, detail = "") {
 await page.goto(`${BASE}/studio`, { waitUntil: "load" });
 await page.waitForTimeout(2500);
 
+/*
+ * The drop target, while the file is still in the air.
+ *
+ * Dropping always worked and never looked like it would: the page sat inert
+ * while a file hovered over it, so the only way to learn this was possible was
+ * to let go and find out.
+ *
+ * The second check is the one that is easy to get wrong. `dragenter` and
+ * `dragleave` fire for every element the pointer crosses, so moving across the
+ * page fires a leave for the element behind and an enter for the one in front.
+ * A boolean flickers the target on and off all the way across; a depth counter
+ * does not.
+ */
+async function drag(type: string, x = 700, y = 450) {
+  await page.evaluate(
+    ({ type, x, y }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array([1, 2, 3])], "a.png", { type: "image/png" }));
+      const target = document.elementFromPoint(x, y) ?? document.body;
+      target.dispatchEvent(
+        new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: y }),
+      );
+    },
+    { type, x, y },
+  );
+}
+const targetShown = () => page.locator("text=Drop it anywhere").count();
+
+check("no drop target before anything is dragged", (await targetShown()) === 0);
+await drag("dragenter");
+await page.waitForTimeout(300);
+check("dragging a file over the page offers somewhere to drop it", (await targetShown()) === 1);
+
+await drag("dragenter", 700, 460);
+await drag("dragleave", 700, 450);
+await page.waitForTimeout(200);
+check("and crossing between elements does not make it flicker", (await targetShown()) === 1);
+
+await drag("dragleave", 700, 460);
+await page.waitForTimeout(300);
+check("leaving the window takes it away again", (await targetShown()) === 0);
+
 // Paste an image the way a person does: a File on the clipboard.
 const png = await readFile("docs/terminal.png");
 // IHDR, which is always the first chunk: width and height as big-endian u32.
