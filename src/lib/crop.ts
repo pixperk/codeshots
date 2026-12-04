@@ -244,6 +244,27 @@ export function transformShot(shot: Shot, { w, h, angle, mirrorX, mirrorY }: Tra
   const a = ((angle % 360) + 360) % 360;
   if (tw === shot.w && th === shot.h && a === 0 && !mirrorX && !mirrorY) return Promise.resolve(shot);
 
+  /*
+   * A stretch changes the proportions, so it grows rather than shrinks.
+   *
+   * Dragging an edge inwards used to resample the picture down to the new
+   * size, and a picture resampled down and then drawn back up into its pane
+   * comes out visibly soft — the person asked for a different shape and got a
+   * blurrier image. The shape is a ratio, and the same ratio can be reached by
+   * growing the other side instead, which throws nothing away.
+   *
+   * So the result is scaled up until its longest side is at least what it was,
+   * within the overall limit. Dragging inwards and outwards now differ only in
+   * which side ends up longer, which is all they ever meant.
+   */
+  const longest = Math.max(shot.w, shot.h);
+  const grow = Math.min(
+    Math.max(1, longest / Math.max(1, Math.max(tw, th))),
+    MAX_SIDE / Math.max(1, Math.max(tw, th)),
+  );
+  const fw = Math.round(tw * grow);
+  const fh = Math.round(th * grow);
+
   const rad = (a * Math.PI) / 180;
   const cos = Math.abs(Math.cos(rad));
   const sin = Math.abs(Math.sin(rad));
@@ -251,8 +272,8 @@ export function transformShot(shot: Shot, { w, h, angle, mirrorX, mirrorY }: Tra
   // The bounding box of a rotated rectangle. At 0 and 180 this is the
   // rectangle itself; at 90 and 270 it is the rectangle with its sides
   // swapped; in between it is larger than both.
-  let outW = tw * cos + th * sin;
-  let outH = tw * sin + th * cos;
+  let outW = fw * cos + fh * sin;
+  let outH = fw * sin + fh * cos;
 
   // Scaled down together if the diagonal has pushed a side past the limit, so
   // a turn never silently changes the proportions.
@@ -266,7 +287,7 @@ export function transformShot(shot: Shot, { w, h, angle, mirrorX, mirrorY }: Tra
     // After the rotation, so a mirror means what it says on screen: across
     // the picture as you are looking at it, not across its original axes.
     ctx.scale(mirrorX ? -1 : 1, mirrorY ? -1 : 1);
-    ctx.drawImage(img, 0, 0, shot.w, shot.h, (-tw * shrink) / 2, (-th * shrink) / 2, tw * shrink, th * shrink);
+    ctx.drawImage(img, 0, 0, shot.w, shot.h, (-fw * shrink) / 2, (-fh * shrink) / 2, fw * shrink, fh * shrink);
   });
 }
 

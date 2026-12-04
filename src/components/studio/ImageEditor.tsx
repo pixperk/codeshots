@@ -182,7 +182,15 @@ export function ImageEditor({
   /** Absent with no device, where there is no screen to fit anything into. */
   frame: FrameGuide | null;
   fit: ShotFit;
-  onFit: (fit: ShotFit) => void;
+  /**
+   * Absent when the choice is not the person's to make.
+   *
+   * A picture sharing a window with code is always fitted, because its pane is
+   * shaped by the code beside it rather than by anything they chose, so
+   * "cover" would crop their screenshot to a rectangle they did not pick. The
+   * switch is hidden rather than shown doing nothing.
+   */
+  onFit?: (fit: ShotFit) => void;
   onChange: (shot: Shot) => void;
   onClose: () => void;
   onBusy: (what: string | null) => void;
@@ -501,7 +509,7 @@ export function ImageEditor({
          * cut off and a picture with bands beside it, and both of those are on
          * screen as you press it. In the rail it is two words and a guess.
          */}
-        {frame ? (
+        {frame && onFit ? (
           <div
             role="group"
             aria-label="How the screenshot meets the screen"

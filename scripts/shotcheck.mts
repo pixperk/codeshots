@@ -73,6 +73,20 @@ check(
   (await page.getByRole("button", { name: /^Format/ }).count()) === 0,
 );
 
+/*
+ * And nor is a code pane offered from here.
+ *
+ * A lone screenshot is drawn with the chrome stood down. Adding a code pane
+ * beside it brings the tab strip, the gutter and the status bar back all at
+ * once, carrying defaults nobody chose, which is a worse picture than the one
+ * that was on screen a moment before. Mixing runs the other way: start from
+ * code and add the picture to it.
+ */
+check(
+  "a lone screenshot is not offered a code pane",
+  (await page.getByRole("button", { name: "Add code" }).count()) === 0,
+);
+
 // A canvas control still reaches it. If this breaks, the feature is a
 // separate product rather than the same one pointed at a new subject.
 // `width` is "100%" so the picture can fit its box; the viewBox is the
@@ -620,6 +634,42 @@ check(
 );
 
 /*
+ * A wide picture does not take the room the code needs.
+ *
+ * This is the one that was reported as "the code becomes very small". Nothing
+ * ever happened to the code: a 2400x700 capture beside a 531 point code pane
+ * asked for 1934 points of window, the composition went from 647 to 2465, and
+ * the preview scaled the whole thing to 0.45 to fit it on screen. Same font,
+ * same measurements, a third of the size.
+ *
+ * A picture may now have at most the width of the code it sits beside, so the
+ * worst case is a window twice the width of the code alone, which is what a
+ * split has always cost.
+ */
+{
+  const maker = await ctx.newPage();
+  await maker.setViewportSize({ width: 2400, height: 700 });
+  await maker.setContent('<body style="margin:0;background:linear-gradient(90deg,#123,#59a)"></body>');
+  await maker.screenshot({ path: "/tmp/codeshots-wide.png" });
+  await maker.close();
+
+  const widePicker = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Replace" }).click();
+  await (await widePicker).setFiles("/tmp/codeshots-wide.png");
+  await page.waitForTimeout(2500);
+
+  const widened = await page.evaluate(() => {
+    const vb = document.querySelector('[aria-label="Snippet preview"] svg')?.getAttribute("viewBox") ?? "";
+    return Number(vb.split(" ")[2] || 0);
+  });
+  check(
+    "a very wide picture still does not squeeze the code",
+    widened > 0 && widened < codeOnly * 2.2,
+    `${widened} against ${codeOnly} for the code alone`,
+  );
+}
+
+/*
  * The pane is the picture's shape, whatever else is on screen.
  *
  * The width was settled against the code pane's own height, and then the area
@@ -636,21 +686,57 @@ for (const name of ["File explorer", "Activity bar"]) {
 }
 await page.waitForTimeout(2500);
 
-const fit = await page.evaluate(async () => {
-  const im = document.querySelector('[aria-label="Snippet preview"] svg image');
-  const img = new Image();
-  await new Promise((r) => {
-    img.onload = r;
-    img.onerror = r;
-    img.src = im?.getAttribute("href") ?? "";
-  });
-  const boxed = Number(im?.getAttribute("width")) / Number(im?.getAttribute("height"));
-  return { boxed, real: img.naturalWidth / img.naturalHeight };
+/*
+ * Fitted, never cropped, and clear of the window's own edge.
+ *
+ * A picture sharing a window has its pane shaped by the code beside it and by
+ * a cap on how much room it may take, so "cover" would crop somebody's
+ * screenshot to a rectangle they never chose. `meet` is that guarantee stated
+ * where the renderer makes it.
+ *
+ * The clearance is the other half. A pane fills its share of the window
+ * exactly, so a picture drawn flush into one ran into the window's rounded
+ * corner and under its inset hairline, and the corner took a bite out of the
+ * picture.
+ */
+const fit = await page.evaluate(() => {
+  const svg = document.querySelector('[aria-label="Snippet preview"] svg');
+  const im = svg?.querySelector("image");
+  const clip = svg?.querySelector("clipPath rect");
+  return {
+    par: im?.getAttribute("preserveAspectRatio") ?? "",
+    right: Number(im?.getAttribute("x")) + Number(im?.getAttribute("width")),
+    windowW: Number(clip?.getAttribute("width") ?? 0),
+  };
 });
+check("a picture sharing a window is fitted, never cropped", fit.par.endsWith("meet"), fit.par);
 check(
-  "the picture's pane is the picture's shape, so nothing is cropped away",
-  Math.abs(fit.boxed - fit.real) < 0.02,
-  `pane ${fit.boxed.toFixed(3)} against image ${fit.real.toFixed(3)}`,
+  "and its edges clear the window's own corner",
+  fit.windowW > 0 && fit.right < fit.windowW - 2,
+  `right edge ${fit.right} against a window ${fit.windowW} wide`,
+);
+
+/*
+ * Replace swaps the picture in this pane, and leaves the rest alone.
+ *
+ * It opened the picker with the same errand as the header's Screenshot
+ * button, which starts a new composition, so replacing the screenshot in a
+ * two pane picture threw the code pane away.
+ */
+// The pane list lives in the Panes tab, and the checks above left the rail
+// pointed somewhere else.
+await page.getByRole("tab", { name: "Panes" }).click();
+await page.waitForTimeout(500);
+const beforeSwap = await page.locator('[role="tabpanel"] button span.font-mono').allTextContents();
+const swapPicker = page.waitForEvent("filechooser");
+await page.getByRole("button", { name: "Replace" }).click();
+await (await swapPicker).setFiles("docs/marks.png");
+await page.waitForTimeout(2500);
+const afterSwap = await page.locator('[role="tabpanel"] button span.font-mono').allTextContents();
+check(
+  "Replace swaps this pane's picture and keeps the others",
+  afterSwap.length === beforeSwap.length && afterSwap[0] === beforeSwap[0] && afterSwap[1] !== beforeSwap[1],
+  `${beforeSwap.join(", ")} then ${afterSwap.join(", ")}`,
 );
 
 await page.getByRole("main").getByRole("button", { name: "Edit image" }).click();

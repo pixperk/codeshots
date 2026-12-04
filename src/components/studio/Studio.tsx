@@ -913,32 +913,37 @@ export function Studio() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => openPicker({ kind: "new" })}
+                    /*
+                     * Swaps the picture in *this* pane, and nothing else.
+                     *
+                     * It asked for a whole new composition, which is what the
+                     * Screenshot button in the header does and emphatically
+                     * not what a button labelled Replace sitting next to one
+                     * picture's name should do: replacing the screenshot in a
+                     * two pane composition threw the code pane away.
+                     */
+                    onClick={() => openPicker({ kind: "swap", paneId: shotTarget.id })}
                     className="cursor-pointer rounded-full px-2.5 py-1 text-stage-graphite transition-colors hover:text-stage-ink"
                   >
                     Replace
                   </button>
                   {/*
-                   * Code beside the picture, which is a pane away now that a
-                   * pane is what holds one.
+                   * No "add code" here, deliberately.
+                   *
+                   * A screenshot on its own is drawn with the editor chrome
+                   * stood down: no tab strip, no gutter, no status bar, just
+                   * the picture. Putting a code pane beside it brings all of
+                   * that back at once — and brings it back carrying defaults
+                   * nobody chose, a sample file name and two ghost tabs, which
+                   * is a worse picture than the one that was on screen a
+                   * moment earlier.
+                   *
+                   * Mixing is still there and runs the other way: start from
+                   * code, where the chrome is already yours, and add the
+                   * picture to it from the Panes tab. That ordering produces
+                   * the composition people actually want, and this one mostly
+                   * produced an undo.
                    */}
-                  {snippet.panes.length < 4 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const made = newPane({ lang: "typescript" });
-                        update({
-                          panes: [...snippet.panes, made],
-                          split: snippet.split === "none" ? "row" : snippet.split,
-                        });
-                        setActivePaneId(made.id);
-                        say("Code pane added. Type into it, or paste.");
-                      }}
-                      className="cursor-pointer rounded-full px-2.5 py-1 text-stage-graphite transition-colors hover:text-stage-ink"
-                    >
-                      Add code
-                    </button>
-                  ) : null}
                   <button
                     type="button"
                     onClick={() => {
@@ -986,8 +991,17 @@ export function Studio() {
                       }
                     : null
                 }
-                fit={snippet.shotFit}
-                onFit={(shotFit) => update({ shotFit })}
+                /*
+                 * The fit the renderer will actually use.
+                 *
+                 * `shotFit` governs a picture that owns the window, where the
+                 * screen has a shape of its own. A picture sharing the window
+                 * with code is always fitted, so previewing it any other way
+                 * would be the editor showing a layout that is never going to
+                 * be exported.
+                 */
+                fit={isShotOnly(snippet) ? snippet.shotFit : "fit"}
+                onFit={isShotOnly(snippet) ? (shotFit) => update({ shotFit }) : undefined}
                 onChange={(shot) => updatePane(shotTarget.id, { shot })}
                 onClose={() => setWantsEditor(false)}
                 onBusy={setBusy}

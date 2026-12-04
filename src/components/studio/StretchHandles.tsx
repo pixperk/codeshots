@@ -53,13 +53,6 @@ export function StretchHandles({
 
       function move(ev: PointerEvent) {
         /*
-         * Twice the drag, because the picture is centred in whatever it is
-         * being fitted into. Pulling the right edge out by ten pixels cannot
-         * hold the left edge still — the renderer re-centres — so the honest
-         * response is to grow by ten on both sides and keep the cursor on the
-         * edge it grabbed.
-         */
-        /*
          * Turned back into the picture's own axes before anything is decided.
          *
          * The handles turn with the picture, so on a picture lying on its
@@ -69,8 +62,20 @@ export function StretchHandles({
          */
         const sx = (ev.clientX - startX) / (pp.x || 1);
         const sy = (ev.clientY - startY) / (pp.y || 1);
-        const dx = (sx * Math.cos(rad) + sy * Math.sin(rad)) * 2;
-        const dy = (-sx * Math.sin(rad) + sy * Math.cos(rad)) * 2;
+
+        /*
+         * One pixel of drag, one pixel of width.
+         *
+         * It was two, on the geometric argument that a centred picture grows
+         * at both ends so the edge under the cursor only moves half as far as
+         * the width changes. True, and it felt broken: a small drag moved the
+         * size about three times further than the hand, and on a large picture
+         * scaled down into a small pane that is a great many image pixels for
+         * a short movement. Matching the hand beats matching the geometry when
+         * the two disagree.
+         */
+        const dx = sx * Math.cos(rad) + sy * Math.sin(rad);
+        const dy = -sx * Math.sin(rad) + sy * Math.cos(rad);
 
         let w = from.w;
         let h = from.h;

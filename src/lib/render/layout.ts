@@ -733,17 +733,35 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
   const mixed = codeSide.length > 0 && shotSide.length > 0;
 
   if (mixed) {
+    /*
+     * A picture never gets more room than the code it sits beside.
+     *
+     * Sizing it to the code's height and letting its proportions decide the
+     * width is right for an ordinary screenshot and catastrophic for a wide
+     * one: a 2400x700 capture next to a 531 point code pane asked for 1934
+     * points of window, the composition went from 647 to 2465, and the preview
+     * then scaled the whole thing to 0.45 to fit. Nothing had happened to the
+     * code — same font, same measurements — but it was being shown at a third
+     * of the size it had been a moment earlier, which is indistinguishable
+     * from the tool having shrunk it.
+     *
+     * Capped at the widest code pane, the worst case is a window twice the
+     * width of the code alone, which is what a split has always cost. The
+     * picture is drawn `meet` inside its pane when the cap bites, so the cap
+     * letterboxes rather than crops.
+     */
+    const widestCode = Math.max(...codeSide.map((c) => c.w));
+
     for (const g of shotSide) {
       const chrome = tabBarH + g.breadcrumbH + g.captionH;
       const aspect = g.w / Math.max(1, g.h - chrome);
       if (split === "column") {
         // Stacked: the picture matches the code's width instead.
-        const w = Math.max(...codeSide.map((c) => c.w));
-        g.w = w;
-        g.h = Math.round(w / aspect) + chrome;
+        g.w = widestCode;
+        g.h = Math.round(widestCode / aspect) + chrome;
       } else {
         const h = Math.max(...codeSide.map((c) => c.h));
-        g.w = Math.round(Math.max(1, h - chrome) * aspect);
+        g.w = Math.min(widestCode, Math.round(Math.max(1, h - chrome) * aspect));
         g.h = h;
       }
       g.codeW = g.w;
@@ -854,9 +872,14 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
    */
   const innerH = safe ? areaH - safeTop - safeBottom : areaH;
   if (mixed && split === "row") {
+    // The cap from the first pass applies here too, and this is the pass that
+    // decides: without it the width was recomputed from the final height and
+    // the limit was quietly undone.
+    const widestCode = Math.max(...natural.filter((g) => !g.shotAspect).map((g) => g.w));
     for (const g of natural) {
       if (!g.shotAspect) continue;
-      g.w = Math.max(1, Math.round((innerH - tabBarH - g.breadcrumbH - g.captionH) * g.shotAspect));
+      const wanted = Math.round((innerH - tabBarH - g.breadcrumbH - g.captionH) * g.shotAspect);
+      g.w = Math.max(1, Math.min(widestCode, wanted));
     }
     areaW = Math.max(areaW, natural.reduce((n, g) => n + g.w, 0) + dividerW * (natural.length - 1));
   }

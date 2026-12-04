@@ -963,11 +963,47 @@ function codeBody(group: GroupBox, snippet: Snippet, m: Metrics, p: ChromePalett
    * and fixable in a click.
    */
   if (group.pane.shot) {
+    /*
+     * A picture sharing a window with code is fitted, never cropped.
+     *
+     * `shotFit` exists for the device case, where the screen has a shape of
+     * its own and something has to give. Here the pane's shape is decided by
+     * the code next to it and by a cap on how much room a picture may take,
+     * so "fill" would crop somebody's screenshot to fit a rectangle they did
+     * not choose and cannot see the edges of. Bands beside a picture are
+     * obvious and fixable; a quietly cropped screenshot is neither.
+     */
+    const sharing = snippet.panes.some((pane) => !pane.shot);
+
+    /*
+     * A little air, but only when the picture is one file among others.
+     *
+     * A pane fills its half of the window exactly, so a picture drawn into one
+     * runs flush into the window's own rounded corner and under the inset
+     * hairline, and the corner shaves a bite out of it. Code never shows this
+     * because its gutter and padding keep it away from the edge. An image file
+     * open in a real editor has the same breathing room, so this is what it
+     * should have looked like anyway.
+     *
+     * Not when the picture *is* the composition: there the window was measured
+     * from the image, and an inset would letterbox a picture that fits its
+     * window perfectly.
+     */
+    const air = sharing ? Math.round(snippet.fontSize * 0.55) : 0;
+    const inner = {
+      x: box.x + air,
+      y: bodyTop + air,
+      w: Math.max(1, box.w - air * 2),
+      h: Math.max(1, bodyH - air * 2),
+    };
+
     out.push(
-      `<image href="${esc(group.pane.shot.src)}" x="${n(box.x)}" y="${n(bodyTop)}" width="${n(box.w)}" height="${n(
-        bodyH,
-      )}" preserveAspectRatio="xMidYMid ${snippet.shotFit === "fit" ? "meet" : "slice"}"/>`,
-      marks(group.pane.shot, { x: box.x, y: bodyTop, w: box.w, h: bodyH }, snippet),
+      `<image href="${esc(group.pane.shot.src)}" x="${n(inner.x)}" y="${n(inner.y)}" width="${n(
+        inner.w,
+      )}" height="${n(inner.h)}" preserveAspectRatio="xMidYMid ${
+        sharing || snippet.shotFit === "fit" ? "meet" : "slice"
+      }"/>`,
+      marks(group.pane.shot, inner, snippet),
     );
     if (group.captionH) out.push(caption(group, snippet, p));
     return out.join("");
