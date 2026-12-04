@@ -29,7 +29,20 @@ export function LanguageExample({ lang, file, code }: { lang: string; file: stri
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex min-h-[320px] min-w-0 items-center justify-center overflow-hidden rounded-xl border border-rule bg-ink p-4 sm:min-h-[420px] sm:p-6">
+      {/*
+       * A fixed box, not a minimum.
+       *
+       * `min-h` lets the box grow when the render lands, which is exactly what
+       * it did: 420 points of placeholder became 659 points of picture and
+       * shoved the rest of the page down. Measured at 0.152 CLS on a laptop,
+       * which is past the point Google calls good and well past the point a
+       * reader notices.
+       *
+       * A fixed height makes the fit measurable and stable, and `scale="fit"`
+       * then sizes the picture into it. It is the same arrangement the tiles
+       * on the landing page use, for the same reason.
+       */}
+      <div className="flex h-[340px] min-w-0 items-center justify-center overflow-hidden rounded-xl border border-rule bg-ink p-4 sm:h-[560px] sm:p-6">
         <SnippetCanvas snippet={snippet} scale="fit" maxScale={1} label={`A ${lang} snippet in ${file}`} />
       </div>
       <div className="flex flex-wrap gap-2">

@@ -145,3 +145,41 @@ if (missing.length > 0) {
 }
 
 console.log("every one of them resolves to a built page.\n");
+
+/*
+ * Every language page says something only true of its own language.
+ *
+ * These pages exist to be found, and the way to not be found is to publish
+ * twenty-four pages that differ by a noun. The notes are written by hand for
+ * that reason, and a hand-written list is exactly the kind that grows a gap
+ * when somebody adds a language — so the gap is an error rather than a page
+ * that quietly ships with no content on it.
+ *
+ * Duplicates are checked too, because the failure mode when writing
+ * twenty-four of anything is to copy the one above and forget to change it.
+ */
+const { LANGUAGE_NOTES } = await import("../src/lib/language-notes");
+const { SAMPLE_LANGUAGES } = await import("../src/lib/samples");
+
+const noNote = SAMPLE_LANGUAGES.filter((id: string) => !LANGUAGE_NOTES[id]?.trim());
+const seen = new Map<string, string>();
+const duplicated: string[] = [];
+for (const id of SAMPLE_LANGUAGES) {
+  const note = LANGUAGE_NOTES[id]?.trim();
+  if (!note) continue;
+  const first = seen.get(note);
+  if (first) duplicated.push(`${id} repeats ${first}`);
+  else seen.set(note, id);
+}
+
+const thin = SAMPLE_LANGUAGES.filter((id: string) => (LANGUAGE_NOTES[id] ?? "").split(/\s+/).length < 25);
+
+if (noNote.length || duplicated.length || thin.length) {
+  if (noNote.length) console.log(`language pages with nothing written for them: ${noNote.join(", ")}`);
+  if (duplicated.length) console.log(`language pages sharing their text: ${duplicated.join("; ")}`);
+  if (thin.length) console.log(`language pages with less than 25 words: ${thin.join(", ")}`);
+  console.log("\nA page that says nothing of its own is a page nobody will find.\n");
+  process.exit(1);
+}
+
+console.log(`all ${SAMPLE_LANGUAGES.length} language pages say something of their own.\n`);

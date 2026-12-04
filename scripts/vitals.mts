@@ -35,7 +35,7 @@ function check(what: string, ok: boolean, detail = "") {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? `  — ${detail}` : ""}`);
 }
 
-for (const path of ["/", "/studio"]) {
+for (const path of ["/", "/studio", "/languages", "/languages/go"]) {
   for (const [w, h, name] of [
     [1280, 900, "laptop"],
     [390, 844, "phone"],

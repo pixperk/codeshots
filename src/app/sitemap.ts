@@ -37,6 +37,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: SITE.url, lastModified: now, changeFrequency: "monthly", priority: 1 },
     { url: `${SITE.url}/studio`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
     /*
+     * The hub, which used to 404.
+     *
+     * Every leaf under it was listed here and the parent was not, so a crawler
+     * following the obvious path up from `/languages/go` found nothing, and so
+     * did anybody who trimmed the URL by hand.
+     */
+    { url: `${SITE.url}/languages`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
+    /*
      * The same list `generateStaticParams` builds pages from, and for a
      * reason that cost this site its first crawl.
      *
