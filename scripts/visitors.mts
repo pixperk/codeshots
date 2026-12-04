@@ -200,18 +200,31 @@ if (all === 0) {
    * Which pages, which is the one that says whether anybody got past the
    * front door.
    *
-   * Rows written before the beacon sent a path all say "/", because the
-   * Worker defaults it, so they are not evidence of anything. They are shown
-   * as what they are rather than quietly folded into the landing count.
+   * Counted only from the moment the beacon started sending a path. Before
+   * that the Worker defaulted the field to "/", so every row claims to be the
+   * landing page — and folding those in does not merely add noise, it adds it
+   * entirely to one side. The first reading after the fix shipped said 6% of
+   * visits reached the studio when the rows that could actually answer said
+   * 18%, because two thirds of the "landing visits" in the window were rows
+   * from before the field meant anything.
    */
-  const pages = await sql(`
-    SELECT blob3 AS path, SUM(_sample_interval) AS hits
+  const firstPath = await sql(`
+    SELECT MIN(timestamp) AS first
     FROM ${DATASET}
-    WHERE timestamp > ${since} AND ${HUMAN}
-    GROUP BY path
-    ORDER BY hits DESC
-    LIMIT 10
+    WHERE blob3 != '/'
   `);
+  const pathsFrom = String(firstPath[0]?.first ?? "");
+
+  const pages = pathsFrom
+    ? await sql(`
+        SELECT blob3 AS path, SUM(_sample_interval) AS hits
+        FROM ${DATASET}
+        WHERE timestamp > ${since} AND timestamp >= toDateTime('${pathsFrom}') AND ${HUMAN}
+        GROUP BY path
+        ORDER BY hits DESC
+        LIMIT 10
+      `)
+    : [];
   if (pages.length > 1) {
     console.log("  Pages");
     for (const page of pages) {
@@ -222,6 +235,10 @@ if (all === 0) {
     if (landing > 0 && studio > 0) {
       console.log(`\n  ${((studio / landing) * 100).toFixed(0)}% of landing visits reached the studio`);
     }
+    // Said out loud, because a page breakdown counted over a shorter window
+    // than everything above it is the kind of thing that gets compared with
+    // the totals and quietly misread.
+    console.log(`  counted from ${pathsFrom.slice(0, 16)}, when the beacon started sending a path`);
     console.log("");
   }
 
