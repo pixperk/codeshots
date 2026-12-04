@@ -189,9 +189,55 @@ const CANDIDATES: Candidate[] = [
     weak: [k(/\bdo\s*\|\w/, 8), k(/:\w+\s*=>/, 5), k(/\battr_(accessor|reader|writer)\b/, 9), k(/@\w+\s*=/, 4), k(/\bnil\b/, 3), k(/#\{/, 4)],
   },
   {
+    /*
+     * Swift knew SwiftUI and almost nothing else.
+     *
+     * The rules below the import line were `func`, `let x: T` and a handful of
+     * weak hints, which is enough for a `@State`-and-`some View` screen to
+     * score 1.00 and nowhere near enough for the Swift most people write. An
+     * ordinary struct with a method came back as Swift at 0.15 — correctly
+     * identified and then thrown away, because the gate that stops the
+     * detector guessing sits at 0.25. A class with a method lost to
+     * TypeScript outright.
+     *
+     * It passed the bench the whole time, because the only Swift in the bench
+     * was a SwiftUI view. The cases added alongside this are the ones that
+     * were failing.
+     *
+     * What is new here is the Swift that is not in any other language: the
+     * underscore that suppresses an external parameter label, conformance
+     * written as `: Codable` on a type, `mutating func`, the property
+     * wrappers, `if let` and `guard let` binding, and `private var`.
+     */
     lang: "swift",
-    strong: [s(/\bfunc\s+\w+\s*\(/, 6), s(/\blet\s+\w+\s*:\s*\w/, 4), s(/\bimport\s+(Foundation|SwiftUI|UIKit|Combine)\b/, 14)],
-    weak: [k(/\bvar\s+\w+\s*:\s*\w/, 4), k(/\bguard\s+let\b/, 9), k(/\bstruct\s+\w+\s*:\s*View\b/, 12), k(/\?\?/, 3), k(/\boverride\s+func\b/, 7)],
+    strong: [
+      s(/\bfunc\s+\w+\s*\(/, 6),
+      s(/\blet\s+\w+\s*:\s*\w/, 4),
+      s(/\bimport\s+(Foundation|SwiftUI|UIKit|Combine)\b/, 14),
+      // `func total(_ items:` — nothing else labels parameters this way.
+      s(/\bfunc\s+\w+\s*\(\s*_\s+\w+\s*:/, 14),
+      s(/\b(struct|class|enum|extension)\s+\w+\s*:\s*(Codable|Decodable|Encodable|Equatable|Hashable|Identifiable|View|ObservableObject|Error|CaseIterable)\b/, 14),
+      s(/\bmutating\s+func\b/, 16),
+      s(/@(State|StateObject|Published|Binding|ObservedObject|EnvironmentObject|MainActor|escaping|discardableResult)\b/, 14),
+    ],
+    weak: [
+      k(/\bvar\s+\w+\s*:\s*\w/, 4),
+      k(/\bguard\s+let\b/, 9),
+      k(/\bstruct\s+\w+\s*:\s*View\b/, 12),
+      k(/\?\?/, 3),
+      k(/\boverride\s+func\b/, 7),
+      k(/\bif\s+let\s+\w+\s*=/, 8),
+      // `: [Item]` and `[String: Int]`, the array and dictionary sugar.
+      k(/:\s*\[\w+\]/, 6),
+      k(/\[\s*\w+\s*:\s*\w+\s*\]/, 5),
+      k(/\bprivate\s+(var|let)\b/, 8),
+      k(/\bfinal\s+class\b/, 10),
+      k(/\bextension\s+\w+\s*\{/, 7),
+      k(/\bprotocol\s+\w+\s*(:\s*[\w\s,]+)?\{/, 7),
+      k(/\bcase\s+\.\w+/, 6),
+      k(/\btry\s+(await\s+)?\w/, 5),
+      k(/\bself\.\w+\s*=/, 3),
+    ],
   },
   {
     lang: "kotlin",

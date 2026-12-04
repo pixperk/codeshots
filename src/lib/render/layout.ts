@@ -751,18 +751,29 @@ export function measure(snippet: Snippet, paneLines: PaneLines[]): Metrics {
      * letterboxes rather than crops.
      */
     const widestCode = Math.max(...codeSide.map((c) => c.w));
+    const tallestCode = Math.max(...codeSide.map((c) => c.h));
 
     for (const g of shotSide) {
       const chrome = tabBarH + g.breadcrumbH + g.captionH;
       const aspect = g.w / Math.max(1, g.h - chrome);
       if (split === "column") {
-        // Stacked: the picture matches the code's width instead.
+        /*
+         * Stacked: the picture matches the code's width, and is capped at its
+         * height.
+         *
+         * The cap is the same bargain as the one for side by side, turned
+         * ninety degrees, and it was missing: a 700x2400 capture stacked under
+         * a 570 point code pane took 1821 points of height, the composition
+         * went from 647x653 to 647x2523, and the preview scaled it to 0.30 to
+         * fit. Side by side the same picture cost nothing, because that
+         * direction had already been fixed. A tall picture is exactly as able
+         * to swallow a stacked layout as a wide one is to swallow a split.
+         */
         g.w = widestCode;
-        g.h = Math.round(widestCode / aspect) + chrome;
+        g.h = Math.min(tallestCode, Math.round(widestCode / aspect) + chrome);
       } else {
-        const h = Math.max(...codeSide.map((c) => c.h));
-        g.w = Math.min(widestCode, Math.round(Math.max(1, h - chrome) * aspect));
-        g.h = h;
+        g.w = Math.min(widestCode, Math.round(Math.max(1, tallestCode - chrome) * aspect));
+        g.h = tallestCode;
       }
       g.codeW = g.w;
       g.codeH = g.h - chrome;

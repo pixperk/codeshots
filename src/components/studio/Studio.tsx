@@ -319,14 +319,15 @@ export function Studio() {
 
       if (errand.kind === "add" && snippet.panes.length < 4) {
         const made = shotPane(shot);
-        update({
-          panes: [...snippet.panes, made],
-          // Two panes need a direction, and side by side is the one that
-          // reads as a comparison rather than as a scroll.
-          split: snippet.split === "none" ? "row" : snippet.split,
-        });
+        // Two panes need a direction, and side by side is the one that reads
+        // as a comparison rather than as a scroll.
+        const split = snippet.split === "none" ? "row" : snippet.split;
+        update({ panes: [...snippet.panes, made], split });
         setActivePaneId(made.id);
-        say("Screenshot added beside your code.");
+        // Where it actually went. It said "beside" whichever way the panes
+        // were arranged, which is wrong half the time and wrong in the half
+        // where somebody has just chosen Stacked on purpose.
+        say(`Screenshot added ${split === "column" ? "below" : "beside"} your code.`);
         return;
       }
 

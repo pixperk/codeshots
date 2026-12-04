@@ -47,6 +47,16 @@ const CASES: Array<[string, string, string]> = [
   // types with a colon, both use braces, and a detector that confuses them
   // leaves the status bar lying about the file.
   ["swift", "swiftui view", `struct ContentView: View {\n    @State private var count = 0\n    var body: some View {\n        Button("Tap") { count += 1 }\n            .buttonStyle(.borderedProminent)\n    }\n}`],
+  /*
+   * The Swift most people write, which is not SwiftUI.
+   *
+   * A view was the only Swift in here, and it is the easiest Swift there is:
+   * `@State`, `some View` and a trailing closure score 1.00 on their own. The
+   * two below came back at 0.15 and as TypeScript respectively, which is the
+   * detector being right and being thrown away, and then simply wrong.
+   */
+  ["swift", "struct and method", `struct Item: Codable {\n    let price: Double\n}\n\nfunc total(_ items: [Item]) -> Double {\n    items.reduce(0) { $0 + $1.price }\n}`],
+  ["swift", "class with state", `class Store {\n    private var items: [Item] = []\n\n    func add(_ item: Item) {\n        items.append(item)\n    }\n}`],
   ["kotlin", "data class", `data class User(val id: Long, val name: String)\n\nfun main() {\n    val users = listOf(User(1, "Ada"))\n    users.filter { it.id > 0 }.forEach { println(it.name) }\n}`],
 
   // --- everything else, so a JavaScript fix cannot quietly cost them ------

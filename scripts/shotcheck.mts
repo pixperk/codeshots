@@ -626,9 +626,9 @@ await page
   .catch(() => {});
 await page.waitForTimeout(2000);
 
-const codeOnly = await page.evaluate(() => {
-  const vb = document.querySelector('[aria-label="Snippet preview"] svg')?.getAttribute("viewBox") ?? "";
-  return Number(vb.split(" ")[2] || 0);
+const [codeOnly, codeOnlyH] = await page.evaluate(() => {
+  const vb = (document.querySelector('[aria-label="Snippet preview"] svg')?.getAttribute("viewBox") ?? "").split(" ");
+  return [Number(vb[2] || 0), Number(vb[3] || 0)];
 });
 
 await page.getByRole("tab", { name: "Panes" }).click();
@@ -709,6 +709,42 @@ check(
     widened > 0 && widened < codeOnly * 2.2,
     `${widened} against ${codeOnly} for the code alone`,
   );
+}
+
+/*
+ * And stacking a tall one does not swallow the layout either.
+ *
+ * The same bargain turned ninety degrees, and it was missing: a 700x2400
+ * capture stacked under a 570 point code pane took 1821 points of height, the
+ * composition went to 647x2523, and the preview scaled it to 0.30 to fit.
+ * Side by side the same picture cost nothing, because only that direction had
+ * been fixed.
+ */
+{
+  const maker = await ctx.newPage();
+  await maker.setViewportSize({ width: 700, height: 2400 });
+  await maker.setContent('<body style="margin:0;background:linear-gradient(180deg,#123,#59a)"></body>');
+  await maker.screenshot({ path: "/tmp/codeshots-tall.png" });
+  await maker.close();
+
+  const tallPicker = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Replace" }).click();
+  await (await tallPicker).setFiles("/tmp/codeshots-tall.png");
+  await page.waitForTimeout(2500);
+
+  await page.getByRole("button", { name: "Stacked" }).click();
+  await page.waitForTimeout(2500);
+  const stacked = await page.evaluate(() => {
+    const vb = document.querySelector('[aria-label="Snippet preview"] svg')?.getAttribute("viewBox") ?? "";
+    return Number(vb.split(" ")[3] || 0);
+  });
+  check(
+    "a very tall picture does not swallow a stacked layout",
+    stacked > 0 && stacked < codeOnlyH * 2.4,
+    `${stacked} tall against ${codeOnlyH} for the code alone`,
+  );
+  await page.getByRole("button", { name: "Side by side" }).click();
+  await page.waitForTimeout(2000);
 }
 
 /*
