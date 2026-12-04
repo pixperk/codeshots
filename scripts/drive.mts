@@ -86,6 +86,42 @@ await page.getByRole("tab", { name: "Panes" }).click();
 const linesPanel = await page.locator('[role="tabpanel"]').innerText();
 check("clicking the gutter marks a line", linesPanel.includes("1 lines marked") || linesPanel.includes("1 line marked"), linesPanel.split("\n").slice(-3).join(" / ").slice(0, 80));
 
+/*
+ * The starting line, typed.
+ *
+ * It was a slider from 0 to 999 in a panel about two hundred and seventy
+ * points across, so setting it to a line you actually wanted meant dragging
+ * until it happened to land there, and it was reported as broken. The feature
+ * was never broken. These check the number reaches the gutter and that the box
+ * can be cleared to retype without the picture lurching to zero.
+ */
+const firstLine = page.getByRole("spinbutton", { name: "First line is" });
+const gutterNumbers = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[aria-label="Snippet preview"] svg text')]
+      .map((t) => t.textContent ?? "")
+      .filter((t) => /^\d+$/.test(t))
+      .slice(0, 3)
+      .join(","),
+  );
+
+if ((await firstLine.count()) > 0) {
+  await firstLine.fill("42");
+  await page.waitForTimeout(1500);
+  const numbered = await gutterNumbers();
+  check("the starting line reaches the gutter", numbered === "42,43,44", numbered);
+
+  await firstLine.fill("");
+  await page.waitForTimeout(600);
+  const held = await gutterNumbers();
+  check("clearing the box does not lurch the picture to zero", held === "42,43,44", held);
+
+  await firstLine.fill("1");
+  await page.waitForTimeout(1200);
+} else {
+  check("the starting line reaches the gutter", false, "no First line is field");
+}
+
 // --- keyboard ---------------------------------------------------------------
 await page.getByRole("tab", { name: "Type" }).click();
 await page.waitForTimeout(600);

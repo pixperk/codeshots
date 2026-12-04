@@ -104,6 +104,90 @@ export function Slider({
   );
 }
 
+/**
+ * A number somebody already knows, typed rather than aimed at.
+ *
+ * The distinction worth making between this and `Slider`: a slider is for a
+ * quantity you judge by looking at the result — padding, a shadow, a corner
+ * radius — where the exact number is nobody's business and sweeping through
+ * the range *is* the interface. This is for a number that arrives in your head
+ * already decided, like the line a snippet starts at.
+ *
+ * It replaced a slider for exactly that reason. "First line is" ran 0 to 999
+ * across a panel about two hundred and seventy points wide, which is roughly
+ * four lines per pixel, so setting it to 42 meant dragging until it happened
+ * to land there. It was reported as not working, and the feature was fine: the
+ * control was asking somebody to aim at a number they could have typed.
+ */
+export function NumberField({
+  label,
+  value,
+  min,
+  max,
+  hint,
+  suffix,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  hint?: string;
+  /** A word after the box, for a number whose unit is not obvious. */
+  suffix?: string;
+  onChange: (v: number) => void;
+}) {
+  const id = useId();
+
+  /*
+   * What is being typed, against the value it was typed at.
+   *
+   * Held rather than derived from the prop, because a field that reformats
+   * every keystroke cannot be typed in: clearing it to type "42" would snap
+   * back to the old number before the "4" arrived. Comparing against the value
+   * the draft was committed at means the box follows the state whenever the
+   * state changes from somewhere else, with no effect to synchronise them.
+   */
+  const [draft, setDraft] = useState<{ of: number; text: string } | null>(null);
+  const text = draft && draft.of === value ? draft.text : String(value);
+
+  const change = (raw: string) => {
+    const n = Number(raw);
+    if (raw.trim() === "" || !Number.isFinite(n)) {
+      // Half-typed, or emptied to start again. Kept on screen and not acted
+      // on: there is no number here to apply yet.
+      setDraft({ of: value, text: raw });
+      return;
+    }
+    const clamped = Math.max(min, Math.min(max, Math.round(n)));
+    setDraft({ of: clamped, text: raw });
+    if (clamped !== value) onChange(clamped);
+  };
+
+  return (
+    <div>
+      <Field label={label} htmlFor={id}>
+        <div className="flex items-center gap-2">
+          <input
+            id={id}
+            type="number"
+            inputMode="numeric"
+            min={min}
+            max={max}
+            value={text}
+            onChange={(e) => change(e.target.value)}
+            // Whatever was half-typed goes, and the real value comes back.
+            onBlur={() => setDraft(null)}
+            className="w-[92px] rounded-md border border-stage-rule bg-stage-raised px-2.5 py-2 font-mono text-[13px] text-stage-ink tabular-nums outline-none focus-visible:border-stage-ink/40"
+          />
+          {suffix ? <span className="text-[12.5px] text-stage-graphite">{suffix}</span> : null}
+        </div>
+      </Field>
+      {hint ? <p className="mt-1 text-[12px] leading-snug text-stage-graphite">{hint}</p> : null}
+    </div>
+  );
+}
+
 export function Toggle({
   label,
   checked,

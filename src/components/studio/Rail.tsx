@@ -44,6 +44,7 @@ import {
   Field,
   ListInput,
   Section,
+  NumberField,
   Segmented,
   Slider,
   Swatch,
@@ -1392,12 +1393,12 @@ function PanesPanel({
           onChange={(wrapAt) => updatePane(active.id, { wrapAt })}
         />
         {snippet.lineNumbers ? (
-          <Slider
+          <NumberField
             label="First line is"
             value={active.startLine}
             min={0}
-            max={999}
-            display={String(active.startLine)}
+            max={999999}
+            hint="For a snippet lifted out of the middle of a file."
             onChange={(startLine) => updatePane(active.id, { startLine })}
           />
         ) : null}
