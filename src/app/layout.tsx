@@ -37,8 +37,20 @@ export const metadata: Metadata = {
     default: "Codeshots — format a code snippet and set it as a shareable image",
     template: "%s — Codeshots",
   },
+  /*
+   * One line, in the order somebody decides in.
+   *
+   * What it does, then the thing nobody else does, then the two words that
+   * answer "what will this cost me". The previous one opened with "Paste a
+   * snippet in any language" and reached the formatter in the third clause,
+   * by which point a search result has already been scrolled past.
+   *
+   * It is also short enough to survive. Google truncates a description around
+   * a hundred and fifty-five characters; this is 124, so all three
+   * sentences are shown rather than the first two and an ellipsis.
+   */
   description:
-    "Paste a snippet in any language. Codeshots runs the language's real formatter, colours it with VS Code's own engine, and exports a vector-sharp image or a live embed people can still copy from.",
+    "Paste code, get a real editor screenshot. Formatted with Prettier/gofmt/rustfmt, highlighted like VS Code. Free, no sign up.",
   applicationName: SITE.name,
   keywords: [
     "code screenshot",
@@ -74,7 +86,7 @@ export const metadata: Metadata = {
     url: SITE.url,
     title: "Codeshots — format a code snippet and set it as a shareable image",
     description:
-      "Paste a snippet in any language. Real formatters, VS Code's highlighting, and a vector export that stays sharp at any size.",
+      "Paste code, get a real editor screenshot. Formatted with Prettier/gofmt/rustfmt, highlighted like VS Code. Free, no sign up.",
     /*
      * A real export, not a mock-up.
      *
@@ -98,7 +110,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Codeshots — format a code snippet and set it as a shareable image",
     description:
-      "Paste a snippet in any language. Real formatters, VS Code's highlighting, and a vector export that stays sharp at any size.",
+      "Paste code, get a real editor screenshot. Formatted with Prettier/gofmt/rustfmt, highlighted like VS Code. Free, no sign up.",
     images: ["/brand/og.png"],
   },
   robots: { index: true, follow: true },
