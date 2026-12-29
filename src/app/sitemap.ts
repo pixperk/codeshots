@@ -48,6 +48,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
      * The two pages somebody checks before trusting a tool with their code.
      * Both were 404s that real visitors were asking for.
      */
+    /*
+     * "Carbon alternative" is a search somebody makes having already decided
+     * to look elsewhere, which is the highest intent this site gets.
+     */
+    { url: `${SITE.url}/carbon-alternative`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
     { url: `${SITE.url}/about`, lastModified: now, changeFrequency: "yearly", priority: 0.4 },
     { url: `${SITE.url}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.4 },
     /*

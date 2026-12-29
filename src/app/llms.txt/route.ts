@@ -53,6 +53,7 @@ export function GET() {
 - [All languages](${SITE.url}/languages): one page per language, each naming the formatter that runs on it.
 - [About](${SITE.url}/about): what it is, who made it, and the licence.
 - [Privacy](${SITE.url}/privacy): what is and is not collected, in detail.
+- [Compared with Carbon](${SITE.url}/carbon-alternative): an honest side by side, including the cases where carbon.now.sh is the better answer.
 
 ## Languages with a page
 
