@@ -420,7 +420,13 @@ function Footer() {
 
           <FooterColumn title="Product">
             <FooterLink href="/studio">Studio</FooterLink>
-            <FooterLink href="/languages/typescript">Languages</FooterLink>
+            {/* The hub, not one of its leaves. This pointed at
+                `/languages/typescript`, which is a fine page and the wrong
+                one: every other language was reachable only by landing on
+                TypeScript first and reading to the bottom. */}
+            <FooterLink href="/languages">Languages</FooterLink>
+            <FooterLink href="/about">About</FooterLink>
+            <FooterLink href="/privacy">Privacy</FooterLink>
           </FooterColumn>
 
           <FooterColumn title="Popular">

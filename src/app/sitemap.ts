@@ -45,6 +45,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
      */
     { url: `${SITE.url}/languages`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
     /*
+     * The two pages somebody checks before trusting a tool with their code.
+     * Both were 404s that real visitors were asking for.
+     */
+    { url: `${SITE.url}/about`, lastModified: now, changeFrequency: "yearly", priority: 0.4 },
+    { url: `${SITE.url}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.4 },
+    /*
      * The same list `generateStaticParams` builds pages from, and for a
      * reason that cost this site its first crawl.
      *
