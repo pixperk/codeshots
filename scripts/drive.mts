@@ -13,7 +13,14 @@ import { skipFirstRun } from "./lib/first-run.mjs";
 const BASE = process.env.BASE ?? "http://localhost:3000";
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 900 },
+  deviceScaleFactor: 2,
+  // A real clipboard, because a synthetic paste event is not a trusted
+  // gesture: the handlers run, `execCommand("insertText")` quietly refuses,
+  // and the test passes having inserted nothing.
+  permissions: ["clipboard-read", "clipboard-write"],
+});
 const page = await context.newPage();
 
 const problems: string[] = [];
@@ -163,6 +170,76 @@ try {
   check("Save downloads a file", file.suggestedFilename().endsWith(".png"), file.suggestedFilename());
 } catch {
   check("Save downloads a file", false, "no download fired");
+}
+
+// --- long code, which is the last thing because it leaves three panes ------
+/*
+ * A very long paste is offered columns.
+ *
+ * Four hundred lines in one column is a picture about fifteen times taller
+ * than it is wide. It exports, at sixteen megabytes, and every platform it is
+ * posted to shrinks it to fit a timeline, by which point the code is a grey
+ * texture. These check the offer appears, that taking it actually fixes the
+ * shape, and that the line numbers carry on across the break — which is the
+ * detail that makes three columns read as one listing.
+ */
+const longCode = Array.from(
+  { length: 400 },
+  (_, i) => `export const value${i} = compute(${i}, "item ${i}");`,
+).join("\n");
+
+await page.evaluate((text) => navigator.clipboard.writeText(text), longCode);
+const longBox = page.locator("textarea[data-pane]").first();
+await longBox.click();
+await page.keyboard.press("ControlOrMeta+a");
+await page.keyboard.press("ControlOrMeta+v");
+await page.waitForTimeout(3000);
+
+const shape = () =>
+  page.evaluate(() => {
+    const vb = (document.querySelector('[aria-label="Snippet preview"] svg')?.getAttribute("viewBox") ?? "").split(" ");
+    return { w: Number(vb[2] || 0), h: Number(vb[3] || 0) };
+  });
+
+const tall = await shape();
+check("four hundred lines makes a very tall picture", tall.h / tall.w > 8, `${tall.w}x${tall.h}`);
+
+const offer = page.getByRole("button", { name: /^\d+ columns$/ });
+check("and the studio offers to run it in columns", (await offer.count()) === 1);
+
+if ((await offer.count()) === 1) {
+  await offer.click();
+  await page.waitForTimeout(3000);
+
+  const wide = await shape();
+  check(
+    "taking the offer makes it a postable shape",
+    wide.h / wide.w < 3 && wide.h < tall.h / 2,
+    `${wide.w}x${wide.h}, was ${tall.w}x${tall.h}`,
+  );
+
+  const panes = await page.locator("textarea[data-pane]").count();
+  check("the code is dealt across the columns", panes >= 2, `${panes} panes`);
+
+  /*
+   * The gutter runs 1 to 400 once across the whole picture.
+   *
+   * A column that restarts at 1 is three snippets that happen to be next to
+   * each other. The continuation is what makes it one listing, and it is also
+   * what the renderer uses to know these panes are one file and should keep
+   * their own wrap rather than being rewrapped a third as narrow.
+   */
+  const numbers = await page.evaluate(() =>
+    [...document.querySelectorAll('[aria-label="Snippet preview"] svg text')]
+      .map((t) => Number(t.textContent))
+      .filter((n) => Number.isInteger(n) && n > 0),
+  );
+  const seen = new Set(numbers);
+  check(
+    "and the line numbers carry on across the columns",
+    seen.has(1) && seen.has(400) && seen.size === 400,
+    `${seen.size} distinct numbers, 1..${Math.max(...numbers)}`,
+  );
 }
 
 await page.screenshot({ path: "tmp/studio-driven.png" });

@@ -216,7 +216,35 @@ function leadingIndent(pieces: Piece[]): number {
 export function effectiveWrap(pane: Pane, snippet: Snippet, paneCount: number): number {
   if (pane.wrapAt <= 0) return 0;
   if (snippet.split !== "row" || paneCount < 2) return pane.wrapAt;
+  /*
+   * Columns of one listing keep their own wrap.
+   *
+   * The narrowing below exists for panes holding different files, where the
+   * window gets wider with every pane and the wrap is what keeps the total
+   * sane. Columns are the opposite trade: somebody has deliberately spent
+   * width to buy height back, and rewrapping at a third of the columns hands
+   * the height straight back — four hundred lines split three ways came out
+   * barely shorter than it started, because every line had become two.
+   */
+  if (oneListing(snippet.panes)) return pane.wrapAt;
   return Math.max(32, Math.min(pane.wrapAt, Math.floor(80 / paneCount)));
+}
+
+/**
+ * Whether these panes are one file running across them, rather than several.
+ *
+ * Derived rather than flagged, because it is already written down: a column
+ * starts at the line its neighbour stopped at, which is exactly what makes the
+ * gutter numbers carry on across the break. Nothing else produces that
+ * chain, and a pane that is genuinely a different file has no reason to.
+ */
+export function oneListing(panes: Pane[]): boolean {
+  if (panes.length < 2) return false;
+  for (let i = 1; i < panes.length; i++) {
+    const before = panes[i - 1];
+    if (panes[i].startLine !== before.startLine + before.code.split("\n").length) return false;
+  }
+  return true;
 }
 
 /**

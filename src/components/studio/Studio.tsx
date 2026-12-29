@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type CanvasState, SnippetCanvas } from "@/components/SnippetCanvas";
 import { Wordmark } from "@/components/Wordmark";
+import { intoColumns, suggestedColumns } from "@/lib/columns";
 import { detectLanguage } from "@/lib/detect";
 import { PROJECT_EXTENSION, projectBlob, readProject } from "@/lib/drafts";
 import { formatCode, formatterFor, toolNameFor } from "@/lib/format";
@@ -99,6 +100,17 @@ export function Studio() {
   const [canvas, setCanvas] = useState<CanvasState>({ metrics: null, error: null, loading: true });
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState<string | null>(null);
+
+  /**
+   * Whether to offer columns for a very tall picture.
+   *
+   * Set by a long paste and cleared by taking the offer or waving it away.
+   * Two gates rather than one: a paste says *when* to look, and the measured
+   * composition says *whether* there is anything to say. A line count alone
+   * would nag at somebody pasting sixty lines of CSS at eight points, whose
+   * picture is a perfectly good shape already.
+   */
+  const [offerColumns, setOfferColumns] = useState(false);
   const [format, setFormat] = useExportSetting("format", "png", EXPORT_FORMATS);
   const [scale, setScale] = useExportSetting("scale", 2, SCALES);
   const [activePaneId, setActivePaneId] = useState<string>(snippet.panes[0]?.id ?? "p0");
@@ -210,6 +222,18 @@ export function Studio() {
       const switching =
         text.trim().length >= 12 && d.confidence >= 0.25 && d.lang !== "text" && d.lang !== pane.lang;
       if (switching) Object.assign(patch, forLanguage(pane, d.lang, { fresh: true }));
+
+      /*
+       * Long enough to be worth saying something about.
+       *
+       * Sixty lines is where one column starts to lose: at the default type
+       * size that is already about three times taller than it is wide, and it
+       * only gets worse from there. The offer is not made on this alone —
+       * the picture's real shape decides, once it has been measured — but a
+       * paste is the moment to look, because it is the only moment somebody
+       * acquires four hundred lines at once.
+       */
+      if (text.split("\n").length >= 60) setOfferColumns(true);
 
       if (Object.keys(patch).length === 0) return;
       updatePane(paneId, patch);
@@ -413,6 +437,32 @@ export function Studio() {
   const shotTarget = activePane?.shot ? activePane : snippet.panes.find((pane) => pane.shot);
 
   const editing = wantsEditor && !!shotTarget;
+
+  /*
+   * How many columns this picture wants, or one if it is fine as it is.
+   *
+   * Only ever offered for a single pane of code: splitting one of several
+   * panes would rearrange a layout somebody has already chosen, and a
+   * screenshot has no lines to divide.
+   */
+  const columnOffer =
+    offerColumns && canvas.metrics && snippet.panes.length === 1 && !hasShot(snippet)
+      ? suggestedColumns(canvas.metrics.width, canvas.metrics.height)
+      : 1;
+
+  const splitIntoColumns = useCallback(
+    (count: number) => {
+      const pane = snippet.panes[0];
+      if (!pane) return;
+      const panes = intoColumns(pane, count);
+      setOfferColumns(false);
+      if (panes.length < 2) return;
+      update({ panes, split: "row" });
+      setActivePaneId(panes[0].id);
+      say(`Split into ${panes.length} columns. The line numbers carry on across them.`);
+    },
+    [snippet.panes, update, say, setOfferColumns],
+  );
 
   useEffect(() => {
     function onWindowPaste(e: ClipboardEvent) {
@@ -927,6 +977,45 @@ export function Studio() {
             className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6 lg:p-10"
             onPaste={(e) => pasteHandler(e, activePane?.id ?? "")}
           >
+            {/*
+             * The offer, where the problem is visible.
+             *
+             * Four hundred lines in one column is a picture fifteen times
+             * taller than it is wide. It exports, and every platform it is
+             * posted to shrinks it to fit, at which size the code is a grey
+             * texture. Columns are what print has always done about this, and
+             * the thing that makes it read as one listing rather than four
+             * snippets is that the line numbers carry on across the break.
+             *
+             * It is an offer and not a rule: it says what it would do, does
+             * nothing until asked, and goes away for good if waved off. Undo
+             * takes it back like any other change.
+             */}
+            {hydrated && columnOffer > 1 ? (
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center p-3">
+                <div className="pointer-events-auto flex max-w-[min(92vw,620px)] items-center gap-3 rounded-full border border-stage-rule bg-stage/90 py-1.5 pr-1.5 pl-4 text-[12.5px] backdrop-blur">
+                  <span className="min-w-0 truncate text-stage-graphite">
+                    <span className="text-stage-ink">That is a very tall picture.</span> Run it in columns?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => splitIntoColumns(columnOffer)}
+                    className="shrink-0 cursor-pointer rounded-full bg-stage-ink px-3 py-1 font-medium text-stage transition-opacity hover:opacity-85"
+                  >
+                    {columnOffer} columns
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Leave it as one column"
+                    onClick={() => setOfferColumns(false)}
+                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-stage-graphite transition-colors hover:text-stage-ink"
+                  >
+                    No thanks
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
             {hydrated && shotTarget?.shot && !editing ? (
               /*
                * What is on the canvas, and the way back.
